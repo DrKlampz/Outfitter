@@ -1,5 +1,9 @@
 # Gearhawk
 
+## v0.12.1
+
+- New: the issue window (/issues) has a "Copy for Discord" button: it puts the issues in a message ready to paste into a Discord DM (add-ons cannot reach Discord themselves). Routine records such as a throttled auction house or a sound that played are filed under Notes, not counted as issues
+
 ## v0.12.0
 
 - New: Best in slot tab (also `/hawk bis`). Pick any class, spec and level from 10 to 60 (or "My character") and see the best item for every slot: head to trinkets, both rings and trinkets, and the weapon sets (two-handed, main hand plus off hand, ranged: bows, guns, crossbows, thrown, wands). Every item the class can use at that level is ranked with the same spec weights and real tooltips as the rest of Gearhawk, with where it comes from (drop, vendor, quest, crafted). Faction aware: Horde never sees Alliance-only gear and the reverse. Rows are marked when you already wear or carry the item
