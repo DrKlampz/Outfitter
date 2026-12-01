@@ -371,7 +371,8 @@ local f = CreateFrame("Frame")
 for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "GET_ITEM_INFO_RECEIVED", "PLAYER_ENTERING_WORLD" }) do
     pcall(f.RegisterEvent, f, e)
 end
-f:SetScript("OnEvent", function() Later(0.3) end)
+-- item data arrives in long bursts while other add-ons scan; one rebuild a few seconds later is enough for it
+f:SetScript("OnEvent", function(_, ev) Later(ev == "GET_ITEM_INFO_RECEIVED" and 4 or 0.6) end)
 
 for _, name in ipairs({ "ContainerFrame_Update", "ContainerFrame_UpdateAll" }) do
     if _G[name] then hooksecurefunc(name, function() pcall(PaintDefault) end) end

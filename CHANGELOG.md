@@ -1,5 +1,10 @@
 # Gearhawk
 
+## v0.12.2
+
+- New: Enchants tab. For each worn piece it lists the enchants, armor kits, shield spikes, weapon chains, scopes, stones and oils that would help your class and spec, with the profession and skill needed and the reagents. Effects are read from the game and scored with your spec's weights
+- Faster: less work in the background and when the window opens. Source lists only look at items within 5 levels of yours and are grouped by level, the finished Enchants list is kept until your gear changes, gear from your other characters is listed once every two minutes, and bag arrows and upgrade alerts wait for bursts of bag and item data to finish
+
 ## v0.12.1
 
 - New: the issue window (/issues) has a "Copy for Discord" button: it puts the issues in a message ready to paste into a Discord DM (add-ons cannot reach Discord themselves). Routine records such as a throttled auction house or a sound that played are filed under Notes, not counted as issues

@@ -63,7 +63,21 @@ local function Add(t, k, v) t[k] = (t[k] or 0) + v end
 local function ParseLine(t, text)
     -- the game already adds enchants and gems into the item's stat lines (the "Enchanted: ..." line
     -- only describes them), so counting them again would double the value
-    if text:match("^Enchanted: ") or text:match("^Socket Bonus: ") then return end
+    if text:match("^Socket Bonus: ") then return end
+    if text:match("^Enchanted: ") then
+        -- this client leaves enchants out of the item's own stat lines (an enchant's +4 Attack Power / +16 Armor
+        -- is only in this line), so the line is what has to be counted
+        local body = text:gsub("^Enchanted: ", ""):gsub(" and ", ","):gsub(", ", ",")
+        for part in (body .. ","):gmatch("([^,]+),") do
+            local nm, n = part:match("^(.-) %+(%d+)$")
+            if nm and nm ~= "" then
+                if nm == "Armor" then Add(t, "ARMOR", tonumber(n)) else ParseLine(t, "+" .. n .. " " .. nm) end
+            elseif part:match("^%+%d") then
+                if part:match("^%+(%d+) Armor$") then Add(t, "ARMOR", tonumber(part:match("^%+(%d+)"))) else ParseLine(t, part) end
+            end
+        end
+        return
+    end
     -- the game writes big numbers with a thousands comma ("1,548 Armor"); without this the armor line was missed
     text = text:gsub("(%d),(%d%d%d)", "%1%2")
     -- plain suffix/enchant forms
@@ -76,7 +90,7 @@ local function ParseLine(t, text)
         if n3 and (sch == "Fire" or sch == "Frost" or sch == "Shadow" or sch == "Nature" or sch == "Arcane" or sch == "Holy") then
             Add(t, "SP_" .. sch:upper(), tonumber(n3)) return
         end
-        n3 = text:match("^%+(%d+) Healing Spells$") or text:match("^%+(%d+) Healing$")
+        n3 = text:match("^%+(%d+) Healing Spells$") or text:match("^%+(%d+) Healing$") or text:match("^%+(%d+) Healing Power$")
         if n3 then Add(t, "HEAL", tonumber(n3)) return end
         n3 = text:match("^%+(%d+) Damage and Healing Spells$")
         if n3 then Add(t, "SP", tonumber(n3)) Add(t, "HEAL", tonumber(n3)) return end
@@ -89,6 +103,8 @@ local function ParseLine(t, text)
     local n, stat = text:match("^%+(%d+) (%a+)$")
     if n and PRIMARY[stat] then Add(t, PRIMARY[stat], tonumber(n)) return end
     -- "+4 All Stats" style bonuses
+    n = text:match("^%+(%d+) Defense$") or text:match("^%+(%d+) Defense Rating$")
+    if n then Add(t, "DEF", tonumber(n)) return end
     n = text:match("^%+(%d+) All Stats$")
     if n then for _, k in pairs(PRIMARY) do Add(t, k, tonumber(n)) end return end
     n = text:match("^(%d+) Armor")
@@ -127,12 +143,16 @@ local function ParseLine(t, text)
     if v then Add(t, "CRIT", tonumber(v)) return end
     v = body:match("I%a+ your chance to hit by (%d+)%%")
     if v then Add(t, "HIT", tonumber(v)) return end
-    v = body:match("Improves your chance to hit with spells by (%d+)%%")
+    v = body:match("I%a+ your chance to hit with spells by (%d+)%%")
     if v then Add(t, "SPHIT", tonumber(v)) return end
-    v = body:match("Improves your chance to get a critical strike with spells by (%d+)%%")
+    v = body:match("I%a+ your chance to get a critical strike with spells by (%d+)%%")
+        or body:match("I%a+ your spell critical [%a ]-chance by (%d+)%%")
+        or body:match("I%a+ the critical strike chance of your spells by (%d+)%%")
     if v then Add(t, "SPCRIT", tonumber(v)) return end
-    v = body:match("Increased Defense %+(%d+)")
+    v = body:match("Increased Defense %+(%d+)") or body:match("I%a+ defense rating by (%d+)") or body:match("I%a+ your defense by (%d+)")
     if v then Add(t, "DEF", tonumber(v)) return end
+    v = body:match("Restores (%d+) health per 5 sec")
+    if v then Add(t, "HP5", tonumber(v)) return end
     v = body:match("I%a+ your chance to dodge an attack by (%d+)%%")
     if v then Add(t, "DODGE", tonumber(v)) return end
     v = body:match("I%a+ your chance to parry an attack by (%d+)%%")
@@ -142,6 +162,8 @@ local function ParseLine(t, text)
     v = body:match("Increases the block value of your shield by (%d+)")
     if v then Add(t, "BLOCKVAL", tonumber(v)) return end
 end
+
+ns.ParseStatLine = ParseLine        -- the Enchants tab reads enchant and kit descriptions with the same rules
 
 local function IsRed(r, g, b) return r and r > 0.9 and g < 0.2 and b < 0.2 end
 
@@ -294,7 +316,7 @@ function ns.ReadItem(link)
                 ParseLine(res.stats, text)
                 local sum1 = 0
                 for _, x in pairs(res.stats) do sum1 = sum1 + x end
-                if sum1 == sum0 and (text:match("^Equip:") or text:match("^%+%d")) then
+                if sum1 == sum0 and (text:match("^Equip:") or text:match("^%+%d") or (text:match("^Enchanted: ") and text:find("%d"))) then
                     res.unparsed = res.unparsed or {}
                     res.unparsed[#res.unparsed + 1] = text
                 end
@@ -575,6 +597,8 @@ local function BestLoadout(pool, ctx, must)
             end
         elseif a.hand == "oh" and not a.weapon then
             if not (ctx.tank and a.loc == "INVTYPE_HOLDABLE") then consider(nil, a) end   -- a shield or held item on its own
+        elseif a.hand == "oh" and a.weapon and ctx.dw then
+            consider(nil, a)                                    -- an off-hand weapon with no main-hand weapon yet: it still fills the slot
         end
     end
     return best, bestScore or 0
@@ -841,45 +865,73 @@ end
 -- craft, and gear sitting in your other characters' bags and bank. Works for every class.
 local function ShortChar(k) return (tostring(k):match("^[^-]+")) or tostring(k) end
 
+-- Profiteer's saved data is huge (every character's bags, bank and recipes). Walking it on every refresh made a lot of
+-- garbage and long memory-cleanup stalls, so the candidate list is built once a while and only filtered per call.
+local rawCache, rawAt, rawFor = nil, 0, nil
+local wearCache, tradeCache = {}, {}
+local function RawSources(db, me)
+    local now = GetTime and GetTime() or 0
+    if rawCache and rawFor == me and now - rawAt < 120 then return rawCache end
+    local names = type(db.names) == "table" and db.names or {}
+    local raw = {}
+    for ck, inv in pairs(type(db.inventory) == "table" and db.inventory or {}) do
+        if ShortChar(ck) ~= me and type(inv) == "table" then
+            for _, where in ipairs({ "bags", "bank" }) do
+                for id in pairs(type(inv[where]) == "table" and inv[where] or {}) do
+                    if type(id) == "number" then
+                        raw[#raw + 1] = { id, names[id], "alt", ("in %s's %s"):format(ShortChar(ck), where), true }
+                    end
+                end
+            end
+        end
+    end
+    for ck, profs in pairs(type(db.recipes) == "table" and db.recipes or {}) do
+        for prof, recs in pairs(type(profs) == "table" and profs or {}) do
+            for _, r in ipairs(type(recs) == "table" and recs or {}) do
+                if type(r.id) == "number" then
+                    local mine = ShortChar(ck) == me
+                    raw[#raw + 1] = { r.id, names[r.id] or r.name, "crafted", mine and ("%s - you know the recipe"):format(prof)
+                        or ("%s - %s knows the recipe"):format(prof, ShortChar(ck)), not mine }
+                end
+            end
+        end
+    end
+    rawCache, rawAt, rawFor = raw, now, me
+    return raw
+end
+
 local function DynamicSources(have, known)
     local out = {}
     local db = Loaded("Profiteer") and _G.ProfiteerDB or nil
     if type(db) ~= "table" then return out end
     local me = UnitName and UnitName("player")
     local names = type(db.names) == "table" and db.names or {}
-    local function nameOf(id, fallback)
-        return names[id] or fallback or (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or ("item " .. id)
+    local function wearable(id)
+        local w = wearCache[id]
+        if w == nil then
+            w = ns.EquipLoc("item:" .. id) and true or nil
+            if w then wearCache[id] = true end
+        end
+        return w
     end
     -- Soulbound / bind-on-pickup gear cannot be handed from one character to another
     local function tradable(id)
+        local t = tradeCache[id]
+        if t ~= nil then return t end
         local r = ns.ReadItem and ns.ReadItem("item:" .. id)
-        return r ~= nil and r.bind ~= "bop"
+        if r == nil then return false end
+        t = r.bind ~= "bop"
+        tradeCache[id] = t
+        return t
     end
-    local function add(id, name, how, where, needsTrade)
-        if type(id) ~= "number" or have[id] or known[id] then return end
-        if not ns.EquipLoc("item:" .. id) then return end        -- not wearable
-        if needsTrade and not tradable(id) then return end
-        known[id] = true
-        out[#out + 1] = { id, nameOf(id, name), 1, how, where, "" }
-    end
-    -- bags and bank of your other characters
-    for ck, inv in pairs(type(db.inventory) == "table" and db.inventory or {}) do
-        if ShortChar(ck) ~= me and type(inv) == "table" then
-            for _, where in ipairs({ "bags", "bank" }) do
-                for id in pairs(type(inv[where]) == "table" and inv[where] or {}) do
-                    add(id, nil, "alt", ("in %s's %s"):format(ShortChar(ck), where), true)
-                end
-            end
-        end
-    end
-    -- gear your characters know how to make
-    for ck, profs in pairs(type(db.recipes) == "table" and db.recipes or {}) do
-        for prof, recs in pairs(type(profs) == "table" and profs or {}) do
-            for _, r in ipairs(type(recs) == "table" and recs or {}) do
-                local mine = ShortChar(ck) == me
-                add(r.id, r.name, "crafted", mine and ("%s - you know the recipe"):format(prof)
-                    or ("%s - %s knows the recipe"):format(prof, ShortChar(ck)), not mine)
-            end
+    local low = (UnitLevel("player") or 1) - 5            -- nobody wants gear more than 5 levels under theirs
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    for _, e in ipairs(RawSources(db, me)) do
+        local id, name, how, where, needsTrade = e[1], e[2], e[3], e[4], e[5]
+        local minLvl = getInfo and select(5, getInfo(id))   -- nil until the game has the item cached: let it through
+        if not have[id] and not known[id] and not (minLvl and minLvl < low) and wearable(id) and (not needsTrade or tradable(id)) then
+            known[id] = true
+            out[#out + 1] = { id, names[id] or name or (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or ("item " .. id), minLvl or 1, how, where, "" }
         end
     end
     return out
@@ -931,7 +983,7 @@ function ns.FindSources()
         if debugprofilestop and debugprofilestop() - t0 > 10 then pending = pending + 1 break end   -- carry on next refresh; Compare results are cached
         local id, name, req, how, where, note = e[1], e[2], e[3], e[4], e[5], e[6]
         ns.srcTries = ns.srcTries or {}
-        if not have[id] and req <= level and (ns.srcTries[id] or 0) <= 5 and ns.SourceOn(ns.SourceKind({ id = id, how = how, where = where })) then
+        if not have[id] and req <= level and req >= level - 5 and (ns.srcTries[id] or 0) <= 5 and ns.SourceOn(ns.SourceKind({ id = id, how = how, where = where })) then
             checked = checked + 1
             local link = "item:" .. id
             local r = ns.Compare(link, { bags = true })

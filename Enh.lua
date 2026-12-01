@@ -1,0 +1,333 @@
+-- Enchants tab: which enchants, armor kits, shield spikes, scopes, stones and oils would improve what you wear,
+-- for your class and spec. What each one does is read from the game (spell description or item tooltip) and
+-- scored with the same stat weights as everything else, so a warrior tank, a rogue and a priest healer get
+-- different answers for the same slot.
+local _, ns = ...
+local E = {}
+ns.EnhSuggest = E
+
+local scan = CreateFrame("GameTooltip", "GearhawkEnhTip", UIParent, "GameTooltipTemplate")
+
+local STATNAME = { strength = "STR", agility = "AGI", stamina = "STA", intellect = "INT", spirit = "SPI" }
+local function Add(t, k, v) t[k] = (t[k] or 0) + v end
+local function Clean(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("%s+", " "):gsub("(%d),(%d%d%d)", "%1%2")) end
+
+-- Turn the words the game uses into stats. Returns the stats table and whether every sentence was understood.
+function E.Parse(text)
+    local out, all = {}, true
+    text = Clean(text)
+    text = text:gsub("^Use: ", ""):gsub("(%d)%.(%d)", "%1\1%2")
+    for s in (text .. ". "):gmatch("(.-)%.%s") do
+        s = s:gsub("\1", ".")
+        if s ~= "" and not (s:match("^Lasts") or s:find("usable on") or s:match("^Requires") or s:match("^Cannot be applied") or s:find("higher than level") or s:find("minutes$")) then
+            local t, done = {}, false
+            local P = ns.ParseStatLine
+            -- the item rules know every "Equip:" wording
+            P(t, "Equip: " .. s)
+            if next(t) then done = true end
+            if not done then
+                local sd, hl = s:match("spell damage by up to (%d+) and healing by up to (%d+)")
+                if not sd then sd, hl = s:match("damage by up to (%d+) and healing by up to (%d+)") end
+                if sd then Add(t, "SP", tonumber(sd)) Add(t, "HEAL", tonumber(hl)) done = true end
+                for n, nm in s:gmatch("%+(%d+)%% ([%a ]+)") do
+                    local k = nm:lower()
+                    local key = (k:find("spell crit") and "SPCRIT") or (k:find("spell hit") and "SPHIT") or (k:find("crit") and "CRIT")
+                        or (k:find("dodge") and "DODGE") or (k:find("parry") and "PARRY") or (k:find("block") and "BLOCK") or (k:match("^hit") and "HIT")
+                    if key then Add(t, key, tonumber(n)) done = true end
+                end
+            end
+            if not done then
+                -- "+9 Stamina" / "to give +9 Stamina" / "+3 Defense"
+                for n, nm in s:gmatch("%+(%d+) ([%a ]+)") do
+                    nm = nm:gsub(" and $", ""):gsub("%s+$", "")
+                    local k = nm:lower()
+                    local before = next(t)
+                    if k:find("resist") then Add(t, "RES", tonumber(n)) done = true
+                    elseif k == "spell damage" or k == "damage" then Add(t, "SP", tonumber(n)) done = true
+                    elseif k:find("health") then Add(t, "STA", tonumber(n) / 10) done = true
+                    elseif k:find("^mana") and s:find("5 sec") then Add(t, "MP5", tonumber(n)) done = true
+                    elseif k == "mana" then Add(t, "INT", tonumber(n) / 15) done = true
+                    else
+                        local cap = nm:gsub("^%l", string.upper)
+                        P(t, "+" .. n .. " " .. cap)
+                        if not next(t) then P(t, "+" .. n .. " " .. nm) end
+                        if next(t) then done = true end
+                    end
+                end
+            end
+            if not done then
+                -- "increase attack power by 15" / "increases healing by up to 30"
+                local what, n = s:match("[Ii]ncreas%a* (.-) by up to (%d+)")
+                if not what then what, n = s:match("[Ii]ncreas%a* (.-) by (%d+)") end
+                if what then
+                    what = what:lower():gsub("^your ", ""):gsub("^the ", "")
+                    n = tonumber(n)
+                    if what:find("all stat") then P(t, "+" .. n .. " All Stats") done = true
+                    elseif STATNAME[what] then Add(t, STATNAME[what], n) done = true
+                    elseif what:find("ranged attack power") then Add(t, "RAP", n) done = true
+                    elseif what:find("attack power") then Add(t, "AP", n) done = true
+                    elseif what:find("damage and healing") or what:find("spell damage") or what:find("spell power") then Add(t, "SP", n) Add(t, "HEAL", n) done = true
+                    elseif what:find("healing") then Add(t, "HEAL", n) done = true
+                    elseif what:find("armor") then Add(t, "ARMOR", n) done = true
+                    elseif what:find("defense") then Add(t, "DEF", n) done = true
+                    elseif what:find("mana") and (what:find("regen") or s:find("per 5") or s:find("every 5")) then Add(t, "MP5", n) done = true
+                    elseif what:find("health") then Add(t, "STA", n / 10) done = true
+                    elseif what:find("mana") then Add(t, "INT", n / 15) done = true
+                    elseif what:find("resist") then Add(t, "RES", n) done = true end
+                end
+            end
+            if not done then
+                -- weapon damage added to every hit (sharpening stones, weightstones, scopes)
+                local n = s:match("[Aa]dds? (%d+) damage") or s:match("[Ii]ncreas%a* the damage .- by (%d+)") or s:match("[Ii]ncreas%a* damage .- by (%d+)")
+                    or s:match("[Pp]ermanently adds (%d+) damage")
+                if n then Add(t, "WDMG", tonumber(n)) done = true end
+            end
+            if not done then
+                local n = s:match("[Rr]estores (%d+) mana per 5")
+                if n then Add(t, "MP5", tonumber(n)) done = true end
+                n = s:match("[Rr]estores (%d+) health per 5")
+                if n then Add(t, "HP5", tonumber(n)) done = true end
+            end
+            if done then for k, v in pairs(t) do Add(out, k, v) end else all = false end
+        end
+    end
+    return out, all
+end
+
+-- text of an enchant (spell description) or of an item's Use: line, or nil while the game has not loaded it yet
+local function SpellText(id)
+    local f = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
+    local d = f and f(id)
+    if d and d ~= "" then return Clean(d) end
+    if C_Spell and C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, id) end
+    if Spell and Spell.CreateFromSpellID then pcall(function() Spell:CreateFromSpellID(id):ContinueOnSpellLoad(function() end) end) end
+end
+local function ItemText(id)
+    scan:ClearLines()
+    scan:SetOwner(UIParent, "ANCHOR_NONE")
+    scan:SetHyperlink("item:" .. id)
+    if scan:NumLines() < 2 then
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+        return nil
+    end
+    local out = {}
+    for i = 2, scan:NumLines() do
+        local l = _G["GearhawkEnhTipTextLeft" .. i]
+        local t = l and l:GetText()
+        if t and (t:match("^Use:") or t:match("^Equip:")) then out[#out + 1] = Clean(t) end
+    end
+    return table.concat(out, ". ") ~= "" and table.concat(out, ". ") or "-"
+end
+local textCache, missing = {}, {}
+local function EffectText(row)
+    local key = row[1] .. row[2]
+    if textCache[key] then return textCache[key] end
+    -- text the game has not loaded yet: don't ask again for a couple of seconds (each ask costs a tooltip build)
+    local now = GetTime and GetTime() or 0
+    if missing[key] and now - missing[key] < 2 then return nil end
+    local t
+    if row[1] == "ench" or row[1] == "oil" or row[1] == "stone" or row[1] == "scope" or row[1] == "kit" or row[1] == "spike" or row[1] == "chain" then
+        if row[3] and row[3] > 0 then t = ItemText(row[3]) end
+        if not t or t == "-" then
+            local s = SpellText(row[2])
+            if s then t = s elseif not t then missing[key] = now return nil end
+        end
+    end
+    if t then textCache[key] = t end
+    return t
+end
+E.EffectText = EffectText
+
+-- equipped weapon facts
+local function WeaponFacts(slot)
+    local link = GetInventoryItemLink("player", slot)
+    if not link then return nil end
+    local _, _, _, _, _, _, sub, _, loc = (C_Item and C_Item.GetItemInfo or GetItemInfo)(link)
+    local speed
+    scan:ClearLines()
+    scan:SetOwner(UIParent, "ANCHOR_NONE")
+    scan:SetInventoryItem("player", slot)
+    for i = 2, scan:NumLines() do
+        local r = _G["GearhawkEnhTipTextRight" .. i]
+        local t = r and r:GetText()
+        local sp = t and t:match("Speed ([%d%.]+)")
+        if sp then speed = tonumber(sp) break end
+    end
+    sub = sub or ""
+    local blunt = sub:find("Mace") or sub:find("Staves") or sub:find("Staff") or sub:find("Fist")
+    return { link = link, loc = loc, sub = sub, speed = speed or 2.5, blunt = blunt and true or false,
+        two = loc == "INVTYPE_2HWEAPON", edged = not blunt }
+end
+
+local SLOT_FOR = { wrist = 9, chest = 5, back = 15, feet = 8, hands = 10, neck = 2, shield = 17, held = 17, weapon = 16, weapon2 = 16, ranged = 18 }
+local SLOT_LABEL = { [9] = "Wrists", [5] = "Chest", [15] = "Back", [8] = "Feet", [10] = "Hands", [2] = "Neck",
+    [17] = "Off hand", [16] = "Main hand", [18] = "Ranged" }
+
+local function CurrentEnchant(slot)
+    scan:ClearLines()
+    scan:SetOwner(UIParent, "ANCHOR_NONE")
+    scan:SetInventoryItem("player", slot)
+    for i = 2, scan:NumLines() do
+        local l = _G["GearhawkEnhTipTextLeft" .. i]
+        local t = l and l:GetText()
+        if t and t:match("^Enchanted: ") then return Clean(t):gsub("^Enchanted: ", "") end
+    end
+end
+
+local function KnowsSpell(id)
+    if IsPlayerSpell and IsPlayerSpell(id) then return true end
+    if IsSpellKnown and IsSpellKnown(id) then return true end
+    return false
+end
+local function SkillOf(prof)
+    for i = 1, (GetNumSkillLines and GetNumSkillLines() or 0) do
+        local name, header, _, rank = GetSkillLineInfo(i)
+        if not header and name == prof then return rank end
+    end
+end
+local function ReagentText(row)
+    local parts, haveAll = {}, true
+    for id, n in tostring(row[7] or ""):gmatch("(%d+):(%d+)") do
+        id, n = tonumber(id), tonumber(n)
+        local have = GetItemCount and GetItemCount(id) or 0
+        local name = (C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(id)) or (GetItemInfo and GetItemInfo(id))
+        if not name then if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end name = "item " .. id end
+        if have < n then haveAll = false end
+        parts[#parts + 1] = ("%d %s%s"):format(n, name, have > 0 and (" (|cff40ff40have " .. have .. "|r)") or "")
+    end
+    return table.concat(parts, ", "), haveAll
+end
+E.ReagentText = ReagentText
+
+local function PieceStats(slot)
+    local link = GetInventoryItemLink("player", slot)
+    if not link then return nil end
+    local e = CurrentEnchant(slot)
+    local t = {}
+    if e then ns.ParseStatLine(t, "Enchanted: " .. e) end
+    return link, e, t
+end
+
+local parseCache = {}
+local KIT_SLOTS = { 1, 3, 5, 6, 7, 8, 9, 10, 15 }
+
+-- Everything worth showing for this class and spec.
+-- Returns groups = { { slot, link, current, items = {...} } }, pending, hidden
+function E.Build(showAll)
+    local spec = ns.Spec()
+    if not spec then return {}, 0, 0 end
+    local w = spec.w
+    local level = UnitLevel("player") or 1
+    local mySkill = SkillOf("Enchanting") or 0
+    local cap = showAll and 9999 or math.max(mySkill, level * 5 + 25)
+    local pending, hidden = 0, 0
+    local groups, bySlot = {}, {}
+    local function Group(slot)
+        if bySlot[slot] then return bySlot[slot] end
+        local link, cur, st = PieceStats(slot)
+        if not link then return nil end
+        local g = { slot = slot, link = link, current = cur, curStats = st, items = {} }
+        bySlot[slot] = g
+        groups[#groups + 1] = g
+        return g
+    end
+    local mh, oh, rng = WeaponFacts(16), WeaponFacts(17), WeaponFacts(18)
+    local ohIsShield = oh and oh.loc == "INVTYPE_SHIELD"
+    local ohIsHeld = oh and oh.loc == "INVTYPE_HOLDABLE"
+    local ohWeapon = oh and not ohIsShield and not ohIsHeld
+    local function Consider(row, slot, speed)
+        local g = Group(slot)
+        if not g then return end
+        local text = EffectText(row)
+        if not text then pending = pending + 1 return end
+        local pc = parseCache[text]
+        if not pc then
+            local st, ok2 = E.Parse(text)
+            pc = { st = st, ok = ok2 }
+            parseCache[text] = pc
+        end
+        local stats, understood = {}, pc.ok
+        for k, v in pairs(pc.st) do stats[k] = v end
+        local weights = ns.WeightsForItem and ns.WeightsForItem(g.link, w) or w
+        if stats.WDMG then stats.DPS = (stats.DPS or 0) + stats.WDMG / (speed or 2.5) stats.WDMG = nil end
+        local score = ns.Score(stats, weights)
+        local permanent = row[1] == "ench" or row[1] == "kit" or row[1] == "spike" or row[1] == "chain"
+        local base = permanent and row[1] == "ench" and ns.Score(g.curStats, weights) or 0
+        local delta = score - base
+        local reag, have = ReagentText(row)
+        local item = { row = row, text = text, stats = stats, score = score, delta = delta, understood = understood,
+            reagents = reag, haveAll = have, known = KnowsSpell(row[2]), skill = row[6], prof = row[10], slot = slot }
+        item.unscored = next(stats) == nil
+        if not showAll then
+            if row[6] > cap or item.unscored then hidden = hidden + 1 return end
+            if delta < 1.5 then return end
+        end
+        g.items[#g.items + 1] = item
+    end
+    for _, row in ipairs(ns.Enh.list) do
+        local kind, slotKey = row[1], row[5]
+        if kind == "ench" then
+            if slotKey == "weapon" then
+                if mh and not mh.two then Consider(row, 16, mh.speed) end
+                if ohWeapon then Consider(row, 17, oh.speed) end
+            elseif slotKey == "weapon2" then
+                if mh and mh.two then Consider(row, 16, mh.speed) end
+            elseif slotKey == "shield" then
+                if ohIsShield then Consider(row, 17) end
+            elseif slotKey == "held" then
+                if ohIsHeld then Consider(row, 17) end
+            elseif SLOT_FOR[slotKey] and slotKey ~= "ranged" then
+                Consider(row, SLOT_FOR[slotKey])
+            end
+        elseif kind == "kit" then
+            for _, s in ipairs(KIT_SLOTS) do Consider(row, s) end
+        elseif kind == "stone" then
+            local name = row[4]
+            if mh and ((name:find("Weightstone") and mh.blunt) or (name:find("Sharpening") and not mh.blunt)) then Consider(row, 16, mh.speed) end
+            if ohWeapon and ((name:find("Weightstone") and oh.blunt) or (name:find("Sharpening") and not oh.blunt)) then Consider(row, 17, oh.speed) end
+        elseif kind == "oil" then
+            if mh then Consider(row, 16, mh.speed) end
+        elseif kind == "scope" then
+            if rng and (rng.sub:find("Bow") or rng.sub:find("Gun")) then Consider(row, 18, rng.speed) end
+        elseif kind == "spike" then
+            if ohIsShield then Consider(row, 17) end
+        elseif kind == "chain" then
+            if mh then Consider(row, 16) end
+        end
+    end
+    -- keep the best few per slot and kind
+    for _, g in ipairs(groups) do
+        table.sort(g.items, function(a, b)
+            if (a.unscored or false) ~= (b.unscored or false) then return not a.unscored end
+            if a.delta ~= b.delta then return a.delta > b.delta end
+            return a.skill < b.skill
+        end)
+        local kept, perKind = {}, {}
+        for _, it in ipairs(g.items) do
+            local k = it.row[1]
+            perKind[k] = (perKind[k] or 0) + 1
+            if perKind[k] <= (k == "ench" and 3 or 1) then kept[#kept + 1] = it end
+        end
+        g.items = kept
+    end
+    table.sort(groups, function(a, b) return a.slot < b.slot end)
+    return groups, pending, hidden
+end
+
+-- debugging aid: save what the game says every enchant and item does, so parsing can be tuned on real text
+function E.Dump()
+    local out, n, waiting = {}, 0, 0
+    for _, row in ipairs(ns.Enh.list) do
+        local t = EffectText(row)
+        if t then
+            local st, ok = E.Parse(t)
+            local parts = {}
+            for k, v in pairs(st) do parts[#parts + 1] = k .. "=" .. (math.floor(v * 10 + 0.5) / 10) end
+            table.sort(parts)
+            out[#out + 1] = ("%s | %s | %s | %s"):format(row[4], t, table.concat(parts, " "), ok and "ok" or "NOT UNDERSTOOD")
+            n = n + 1
+        else waiting = waiting + 1 end
+    end
+    ns.db.enhDump = out
+    return n, waiting
+end

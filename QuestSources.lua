@@ -48,6 +48,7 @@ local function Slice()
                         local it = Q.items[id]
                         if it then it.lvl, it.q, it.v, it.d = lvl, q, v, d
                         else
+                            Q.byLvl = nil
                             Q.items[id] = { lvl = lvl, q = q, v = v, d = d }
                             Q.count = Q.count + 1
                         end
@@ -75,6 +76,7 @@ local function AddRewards()
             local it = Q.items[id]
             if not it then
                 it = { lvl = lvl }
+                Q.byLvl = nil
                 Q.items[id] = it
                 Q.count = Q.count + 1
             end
@@ -96,6 +98,7 @@ local function AddBossDrops()
         if loc and ns.SlotsFor and ns.SlotsFor(loc) then
             local it = Q.items[id]
             if not it then
+                Q.byLvl = nil
                 Q.items[id] = { lvl = math.max(1, (lvl or 1) - 5) }
                 Q.count = Q.count + 1
             end
@@ -228,17 +231,33 @@ function ns.QuestSources(level, have, known)
         if InCombatLockdown and InCombatLockdown() then return res, false end
         local L = Lib()
         local raceBit, classBit, faction = PlayerBits()
-        local lo = math.max(1, level - 15)
+        local lo = math.max(1, level - 5)          -- only the 5 levels under yours are worth looking at
         local out = scan.out
+        if not scan.list then
+            -- items grouped by level once; a scan then only walks the few levels that matter
+            if not Q.byLvl then
+                Q.byLvl = {}
+                for id, it in next, Q.items do
+                    local b = Q.byLvl[it.lvl]
+                    if not b then b = {} Q.byLvl[it.lvl] = b end
+                    b[#b + 1] = { id, it }
+                end
+            end
+            scan.list, scan.idx = {}, 0
+            for l = lo, level do
+                for _, e in ipairs(Q.byLvl[l] or {}) do scan.list[#scan.list + 1] = e end
+            end
+        end
         local t0, n = debugprofilestop and debugprofilestop() or 0, 0
         local finished = true
-        for id, it in next, Q.items, scan.key do
+        for i = scan.idx + 1, #scan.list do
+            local id, it = scan.list[i][1], scan.list[i][2]
             n = n + 1
             if n % 25 == 0 and debugprofilestop and debugprofilestop() - t0 > BUDGET_MS then
                 finished = false
                 break
             end
-            scan.key = id
+            scan.idx = i
             if it.lvl <= level and it.lvl >= lo then
             local how, where
             if it.rewards then

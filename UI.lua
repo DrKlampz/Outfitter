@@ -8,7 +8,7 @@ local stride = ROW_H
 local usedH = 0         -- height of the rows placed so far (rows can wrap onto extra lines)
 local wrapSub = false   -- Where-to-get rows let the second line wrap instead of cutting it off
 local TOP = 90          -- y of the first row
-local WIDTH = 500
+local WIDTH = 520
 
 local function Button(parent, text, w, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -179,6 +179,68 @@ local function DrawProf()
     frame:SetHeight(TOP + math.max(usedH, 5 * stride) + 36)
 end
 
+
+-- Enchants tab: for each worn piece, the enchants, kits, stones and oils that would help this class and spec
+local showAllEnh = false
+local function DrawEnh()
+    frame.empty:Hide()
+    frame.more:SetText("")
+    -- the build walks every enchant, kit and stone: keep a finished answer until gear, level or spec changes (ns.cache is wiped then)
+    local ckey = "enh" .. tostring(showAllEnh) .. tostring(ns.Spec() and ns.Spec().name)
+    ns.cache = ns.cache or {}
+    local ok, groups, pending, hidden
+    if ns.cache[ckey] then
+        ok, groups, pending, hidden = true, ns.cache[ckey][1], 0, ns.cache[ckey][2]
+    else
+        ok, groups, pending, hidden = pcall(ns.EnhSuggest.Build, showAllEnh)
+        if ok and pending == 0 then ns.cache[ckey] = { groups, hidden } end
+    end
+    if not ok then
+        frame.empty:SetText("|cffff6060Error:|r " .. tostring(groups))
+        frame.empty:Show()
+        Resize(6)
+        return
+    end
+    if pending > 0 and not frame.retry and (frame.retries or 0) < 20 then
+        frame.retry = true
+        frame.retries = (frame.retries or 0) + 1
+        C_Timer.After(1.5, function() frame.retry = nil ns.RefreshUI() end)
+    end
+    stride = 34
+    wrapSub = true
+    local n = 0
+    local KIND = { ench = "Enchant", kit = "Armor kit", spike = "Shield spike", chain = "Weapon chain", scope = "Scope", stone = "Stone", oil = "Oil" }
+    for _, g in ipairs(groups) do
+        if n < 40 then
+            n = n + 1
+            local cur = g.current and ("now: " .. Clean(g.current)) or "no enchant"
+            Fill(n, g.link, #g.items == 0 and "|cff40ff40already best|r" or "", cur, "|cffffd100" .. (ns.SLOT_NAMES[g.slot] or "Slot") .. "|r  " .. Clean(LinkText(g.link) or ""))
+        end
+        for _, it in ipairs(g.items) do
+            if n < 40 then
+                n = n + 1
+                local r = it.row
+                local note = it.unscored and "|cffaaaaaaeffect not ranked|r" or ("|cff40ff40+%.0f|r"):format(math.max(1, it.delta))
+                local how
+                if it.known then how = "|cff40ff40you can make this|r"
+                elseif it.skill and it.skill > 0 then how = ("%s %d"):format(it.prof or "", it.skill)
+                else how = it.prof or "" end
+                local effect = it.text:gsub("^Permanently enchant [%a ]- to ", ""):gsub("^Use: ", "")
+                local sub = ("|cffcccccc%s|r\n|cffaaaaaa%s - %s%s%s|r"):format(effect:sub(1, 90), KIND[r[1]] or "", how,
+                    it.reagents ~= "" and (" - " .. it.reagents) or "", (r[1] == "stone" or r[1] == "oil") and " - temporary" or "")
+                Fill(n, nil, note, sub, "   " .. r[4], r[3] and r[3] > 0 and ns.ItemIcon("item:" .. r[3]) or "Interface\\Icons\\Trade_Engraving")
+            end
+        end
+    end
+    if n == 0 then
+        frame.empty:SetText(pending > 0 and "Loading enchant descriptions from the game... one moment." or "You are not wearing anything that can be enchanted.")
+        frame.empty:Show()
+    end
+    frame.more:SetText(hidden > 0 and not showAllEnh and ("%d more hidden (effects Gearhawk cannot rank, or skill far above your level)"):format(hidden) or "")
+    Resize(math.max(n, 5))
+    frame:SetHeight(TOP + math.max(usedH, 5 * stride) + 36)
+end
+
 local combatDirty
 function ns.RefreshUI()
     if not frame or not frame:IsShown() then return end
@@ -200,6 +262,7 @@ function ns.RefreshUI()
     frame.info:SetText(("%s |cffaaaaaa(%s)|r   level %d"):format(class:sub(1, 1) .. class:sub(2):lower(), spec.role, UnitLevel("player") or 0))
     for k, b in pairs(frame.tabs) do b:SetEnabled(k ~= tab) end
     if tab == "prof" then DrawProf() return end
+    if tab == "enh" then DrawEnh() return end
     if tab == "bags" then
         local ok, list = pcall(ns.FindUpgrades)
         if not ok then
@@ -409,14 +472,14 @@ local function Build()
     menu:SetScript("OnShow", menu.Populate)
     frame.tabs = {}
     local x = 14
-    for _, t in ipairs({ { "bags", "Inventory" }, { "worn", "Equipped" }, { "src", "What to get" }, { "ah", "Auction" }, { "prof", "Professions" }, { "bis", "Best in slot" } }) do
-        local b = Button(frame, t[2], 78, function()
+    for _, t in ipairs({ { "bags", "Inventory" }, { "worn", "Equipped" }, { "src", "What to get" }, { "ah", "Auction" }, { "prof", "Professions" }, { "enh", "Enchants" }, { "bis", "Best in slot" } }) do
+        local b = Button(frame, t[2], 70, function()
             if t[1] == "bis" then if ns.ToggleBis then ns.ToggleBis() end return end    -- opens its own window
             tab = t[1] ns.RefreshUI()
         end)
         b:SetPoint("TOPLEFT", x, -58)
         frame.tabs[t[1]] = b
-        x = x + 80
+        x = x + 72
     end
     -- What to get: which kinds of source this character wants to see
     frame.srcFilter = CreateFrame("Frame", nil, frame)

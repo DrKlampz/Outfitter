@@ -26,5 +26,7 @@ Roll.lua
 BisData.lua
 Bis.lua
 Prof.lua
+EnhData.lua
+Enh.lua
 UI.lua
 Minimap.lua

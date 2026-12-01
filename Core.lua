@@ -69,13 +69,26 @@ function ns.GuessSpec()
     local list = ns.Weights[class]
     if not list then return 1 end
     local best, bestPts, bestName = 1, -1, nil
+    local total = 0
     if GetNumTalentTabs and GetTalentTabInfo then
         local tabs = GetNumTalentTabs() or 0
         for i = 1, tabs do
             local name, _, pts = GetTalentTabInfo(i)
             pts = tonumber(pts) or 0
+            total = total + pts
             if pts > bestPts then best, bestPts, bestName = i, pts, name end
         end
+    end
+    -- no talent points yet: the first tree would make a new Paladin a healer, a new Priest a healer and a new
+    -- Druid a caster, so use the spec most characters of the class level with
+    if total == 0 then
+        local byName = { WARRIOR = "Arms", PALADIN = "Retribution", HUNTER = "Beast Mastery", ROGUE = "Combat", PRIEST = "Shadow",
+            SHAMAN = "Enhancement", MAGE = "Frost", WARLOCK = "Affliction", DRUID = "Feral (cat)" }
+        local want = byName[class]
+        for i, sp in ipairs(list) do
+            if sp.name == want then return i end
+        end
+        return 1
     end
     -- match by the tree's name first: the talent trees are not listed in the same order as the weights
     -- (a Paladin's trees run Holy, Protection, Retribution)
@@ -218,14 +231,21 @@ SlashCmdList.GEARHAWK = function(msg)
     elseif msg == "unread" then
         -- stat lines on your worn gear that Gearhawk does not understand (so they count as zero)
         local n = 0
-        for slot = 1, 18 do
-            local l = GetInventoryItemLink("player", slot)
-            local r = l and ns.ReadItem(l)
+        local seen = {}
+        local function look(l)
+            local r = l and not seen[l] and ns.ReadItem(l)
+            seen[l or 0] = true
             if r and r.unparsed then
                 for _, t in ipairs(r.unparsed) do ns.Print(("%s: %s"):format(l, t)) n = n + 1 end
             end
         end
-        ns.Print(n == 0 and "Every stat line on your worn gear is understood." or (n .. " stat line(s) are not counted."))
+        for slot = 1, 18 do look(GetInventoryItemLink("player", slot)) end
+        if ns.BagItems then for _, it in ipairs(ns.BagItems()) do look(it.link) end end
+        ns.Print(n == 0 and "Every stat line on your worn gear and in your bags is understood." or (n .. " stat line(s) are not counted. Send them to me."))
+    elseif msg == "enchants dump" then
+        -- saves what the game says each enchant and enhancement does (GearhawkDB.enhDump) so the reader can be tuned
+        local n, waiting = ns.EnhSuggest.Dump()
+        ns.Print(("Saved %d enchant texts%s. Type /reload, then send me GearhawkDB.lua."):format(n, waiting > 0 and (" (" .. waiting .. " still loading, run it again in a few seconds)") or ""))
     elseif msg == "help" then
         ns.Print("/hawk  window | spec  next spec | weights | tip  tooltip line | minimap  show/hide button | alert  upgrade alerts | gain N  minimum % better | unread  unknown stat lines | weapons  weapon candidates | debug")
     else
@@ -241,7 +261,7 @@ function ns.StartAlerts()
     ev:SetScript("OnEvent", function()
         if timer or not ns.db.alert then return end
         timer = true
-        C_Timer.After(1.5, function()
+        C_Timer.After(5, function()      -- loot and crafting fire many bag updates; look once afterwards
             timer = false
             if not ns.FindUpgrades then return end
             ns.cache = {}
