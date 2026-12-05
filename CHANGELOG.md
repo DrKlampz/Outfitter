@@ -1,6 +1,6 @@
 # Gearhawk
 
-## Unreleased
+## v0.12.3
 
 - Fixed: below level 40, Stamina and Armor now count for more (up to 1.6 times at level 1), so a point of Agility no longer outweighs a couple of Stamina and a few Armor by so much on low-level gear
 
