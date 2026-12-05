@@ -185,6 +185,9 @@ end
 local SKILL_OF = { Sword = "Swords", Dagger = "Daggers", Staff = "Staves", Mace = "Maces", Axe = "Axes", Polearm = "Polearms",
     Bow = "Bows", Crossbow = "Crossbows", Gun = "Guns", Wand = "Wands", Thrown = "Thrown", ["Fist Weapon"] = "Fist Weapons" }
 local TWO_H = { Sword = "Two-Handed Swords", Axe = "Two-Handed Axes", Mace = "Two-Handed Maces" }
+local SKILL_SPELLS = { ["axes"] = { 196 }, ["two-handed axes"] = { 197 }, ["maces"] = { 198 }, ["two-handed maces"] = { 199 },
+    ["swords"] = { 201 }, ["two-handed swords"] = { 202 }, ["polearms"] = { 200 }, ["staves"] = { 227 }, ["daggers"] = { 1180 },
+    ["fist weapons"] = { 15590 }, ["bows"] = { 264 }, ["crossbows"] = { 5011 }, ["guns"] = { 266 }, ["thrown"] = { 2567 }, ["wands"] = { 5009 } }
 local ALL_WEAPON_SKILLS = {}
 for _, v in pairs(SKILL_OF) do ALL_WEAPON_SKILLS[v:lower()] = true end
 for _, v in pairs(TWO_H) do ALL_WEAPON_SKILLS[v:lower()] = true end
@@ -201,7 +204,18 @@ local function UntrainedWeapon(rt, twoHand)
             if l == skill:lower() then has = true end
         end
     end
-    if any and not has then return skill end
+    if any and not has then
+        -- the skill list can hide lines (a collapsed header) or name them differently, so also ask whether the passive is known
+        local ids = SKILL_SPELLS[skill:lower()]
+        local known = _G.IsPlayerSpell or _G.IsSpellKnown
+        if ids and known then
+            for _, id in ipairs(ids) do
+                local ok, k = pcall(known, id)
+                if ok and k then return nil end
+            end
+        end
+        return skill
+    end
 end
 
 -- Armor types by class: the highest the class can wear from this level on.
