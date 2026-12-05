@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: below level 40, Stamina and Armor now count for more (up to 1.6 times at level 1), so a point of Agility no longer outweighs a couple of Stamina and a few Armor by so much on low-level gear
+
 - Simpler window: three tabs instead of seven. Upgrades lists what in your bags beats what you wear, where to get more, and what the auction house has, in one list with a heading for each. Extras holds Enchants and Professions. Best in slot is unchanged. A new Equipped box along the bottom adds what you are wearing, with a score for each slot
 
 ## v0.12.2

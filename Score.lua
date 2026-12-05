@@ -461,16 +461,23 @@ local function WeightsFor(link, w)
     local dpsK = 1
     local loc = base.DPS and ns.EquipLoc(link) or ""
     if base.DPS and (MELEE_LOC[loc] or RANGED_LOC[loc]) then dpsK = WeaponFactor(link) end
-    if armorK == 1 and dpsK >= 0.995 then return base end
+    -- Below level 40 a point of Stamina or Armor is worth more than the level 60 weights say: health and damage taken are
+    -- small, so the same points are a bigger share of them. Up to 1.6 times at level 1, fading out at level 40.
+    local lowK = lv < 40 and (1 + 0.6 * (1 - lv / 40)) or 1
+    if armorK == 1 and dpsK >= 0.995 and lowK == 1 then return base end
     local bucket = tuned[base]
     if not bucket then bucket = {} tuned[base] = bucket end
-    local key = ("%d|%.2f"):format(lv, dpsK)
+    local key = ("%d|%.2f|%.2f"):format(lv, dpsK, lowK)
     local c = bucket[key]
     if not c then
         c = {}
         for k, v in pairs(base) do c[k] = v end
         if armorK ~= 1 then c.ARMOR = base.ARMOR * armorK end
         if dpsK ~= 1 then c.DPS = base.DPS * dpsK end
+        if lowK ~= 1 then
+            if c.STA then c.STA = c.STA * lowK end
+            if c.ARMOR and armorK == 1 then c.ARMOR = c.ARMOR * lowK end   -- tanks already have the bigger armor lift
+        end
         bucket[key] = c
     end
     return c
