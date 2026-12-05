@@ -16,7 +16,8 @@ local function Verdict(link)
     local minGain = ns.db.minGain or 3
     local line
     if r.unusable then
-        line = "|cffff6060Gearhawk: you can't use this|r"
+        local why = type(r.unusable) == "string" and r.unusable:match("^train (.+)") 
+        line = why and ("|cffff6060Gearhawk: you can't use this yet, you have not learned " .. why .. " (weapon trainer)|r") or "|cffff6060Gearhawk: you can't use this|r"
     elseif r.empty then
         line = "|cff40ff40Gearhawk: UPGRADE, fills an empty slot|r"
         if r.tooHigh then line = line .. (" |cffffaa00(needs level %d)|r"):format(r.tooHigh) end
