@@ -218,6 +218,28 @@ local function UntrainedWeapon(rt, twoHand)
     end
 end
 
+-- Weapon types a class picks up later than level 1 (polearms come at level 20), from ForeverDB's trainer data
+local WEAPON_FROM_LEVEL = { Polearm = 20 }
+-- True when the character has really learned the skill for this weapon, whatever the class tables say
+-- (a class can pick up a weapon later, so what it knows beats the list of what it starts with)
+local function KnowsWeapon(rt, twoHand)
+    local skill = (twoHand and TWO_H[rt]) or SKILL_OF[rt]
+    if not skill then return false end
+    local want = skill:lower()
+    if _G.GetNumSkillLines and _G.GetSkillLineInfo then
+        for i = 1, GetNumSkillLines() or 0 do
+            local sname, header = GetSkillLineInfo(i)
+            if not header and sname and sname:lower() == want then return true end
+        end
+    end
+    local known = _G.IsPlayerSpell or _G.IsSpellKnown
+    for _, id in ipairs(SKILL_SPELLS[want] or {}) do
+        local ok, k = pcall(known or function() return false end, id)
+        if ok and k then return true end
+    end
+    return false
+end
+
 -- Armor types by class: the highest the class can wear from this level on.
 local ARMOR_FROM = {
     MAGE = { Cloth = 1 }, WARLOCK = { Cloth = 1 }, PRIEST = { Cloth = 1 },
@@ -342,9 +364,12 @@ function ns.ReadItem(link)
                 if IsRed(rr, rg, rb) and not rt:find("Requires") then res.unusable = res.unusable or rt end
                 if rt == "Wand" then res.isWand = true end
                 if RELIC_CLASS[rt] and RELIC_CLASS[rt] ~= class then res.unusable = res.unusable or rt end
-                if text == "Two-Hand" and TWO_H_CLASSES[rt] and not TWO_H_CLASSES[rt][class] then res.unusable = res.unusable or ("two-handed " .. rt:lower()) end
+                local knows = WEAPON_TYPES[rt] and KnowsWeapon(rt, text == "Two-Hand")
+                if not knows and text == "Two-Hand" and TWO_H_CLASSES[rt] and not TWO_H_CLASSES[rt][class] then res.unusable = res.unusable or ("two-handed " .. rt:lower()) end
                 local wp = WEAPONS[class]
-                if wp and WEAPON_TYPES[rt] and not wp[rt] then res.unusable = res.unusable or rt end
+                if not knows and wp and WEAPON_TYPES[rt] and not wp[rt] then res.unusable = res.unusable or rt end
+                local gate = WEAPON_FROM_LEVEL[rt]
+                if not knows and wp and wp[rt] and gate and (UnitLevel("player") or 1) < gate then res.unusable = res.unusable or ("learned at level " .. gate) end
                 if wp and wp[rt] and not res.unusable then
                     local sk = UntrainedWeapon(rt, text == "Two-Hand")
                     if sk then res.unusable = "train " .. sk end
@@ -590,7 +615,9 @@ do
     -- set counts on an item's tooltip depend on what you wear, so what was read about items is stale after a swap
     local ev2 = CreateFrame("Frame")
     ev2:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-    ev2:SetScript("OnEvent", function() ns.cache = {} end)
+    -- learning a weapon skill or reaching a new level changes which weapons are usable
+    for _, e in ipairs({ "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_LEVEL_UP" }) do pcall(ev2.RegisterEvent, ev2, e) end
+    ev2:SetScript("OnEvent", function() ns.cache = {} ns.ResetWeaponCache() end)
 end
 
 -- The best legal pair from a pool of weapon entries. `must` limits it to pairs that contain that entry.

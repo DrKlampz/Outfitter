@@ -1,5 +1,9 @@
 # Gearhawk
 
+## v0.12.4
+
+- Fixed: a weapon your class picks up later (or trains at a different level) is now counted as usable once you have learned it, even if the class does not start with it. The tooltip says which weapon skill you still need to train (for example Two-Handed Axes), polearms show as learned at level 20, and the list updates as soon as you learn a skill
+
 ## v0.12.3
 
 - Fixed: below level 40, Stamina and Armor now count for more (up to 1.6 times at level 1), so a point of Agility no longer outweighs a couple of Stamina and a few Armor by so much on low-level gear
