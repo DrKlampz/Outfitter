@@ -409,7 +409,15 @@ end
 local combatDirty
 function ns.RefreshUI()
     if not frame or not frame:IsShown() then return end
-    if InCombatLockdown and InCombatLockdown() then combatDirty = true return end   -- redo after the fight
+    if InCombatLockdown and InCombatLockdown() then
+        combatDirty = true      -- redo after the fight
+        if frame.empty then
+            frame.empty:SetWidth(WIDTH - 40)
+            frame.empty:SetText("In combat. The list fills in when the fight ends.")
+            frame.empty:Show()
+        end
+        return
+    end
     for _, r in ipairs(rows) do r:Hide() end
     stride = ROW_H
     wrapSub = false
