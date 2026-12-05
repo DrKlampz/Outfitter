@@ -1,5 +1,9 @@
 # Gearhawk
 
+## Unreleased
+
+- Simpler window: three tabs instead of seven. Upgrades lists what in your bags beats what you wear, where to get more, and what the auction house has, in one list with a heading for each. Extras holds Enchants and Professions. Best in slot is unchanged. A new Equipped box along the bottom adds what you are wearing, with a score for each slot
+
 ## v0.12.2
 
 - New: Enchants tab. For each worn piece it lists the enchants, armor kits, shield spikes, weapon chains, scopes, stones and oils that would help your class and spec, with the profession and skill needed and the reagents. Effects are read from the game and scored with your spec's weights

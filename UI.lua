@@ -1,7 +1,9 @@
 local _, ns = ...
 local frame
 local rows = {}
-local tab = "bags"
+local tab = "up"          -- "up" (upgrades), "extra" (enchants and professions) or "bis" (its own window)
+local extraSub = "enh"    -- which list the Extras tab shows: "enh" or "prof"
+local base = 0            -- rows already used by earlier sections of the same list
 
 local ROW_H, ROWS = 24, 12
 local stride = ROW_H
@@ -58,8 +60,8 @@ end
 
 local function Resize(n)
     if n < 6 then n = 6 end
-    frame:SetHeight(TOP + n * stride + 36 + (tab == "src" and 22 or 0))
-    if frame.srcFilter then frame.srcFilter:SetShown(tab == "src") end
+    frame:SetHeight(TOP + n * stride + 36 + (tab == "up" and 22 or 0))
+    if frame.srcFilter then frame.srcFilter:SetShown(tab == "up") end
 end
 
 -- "item:1234::::" strings show as raw text; turn them into the real colored item link once the game knows it
@@ -82,7 +84,9 @@ local function LinkText(link)
 end
 
 local function Fill(i, link, note, sub, label, icon, equip)
-    local r = Row(i)
+    local r = Row(i + base)
+    r.icon:Show()
+    r.name:SetWidth(250)
     r:ClearAllPoints()
     r.sub:SetMaxLines(wrapSub and 0 or 1)
     r.sub:SetWordWrap(wrapSub)
@@ -98,8 +102,8 @@ local function Fill(i, link, note, sub, label, icon, equip)
         if type(sh) == "number" and sh > 0 then h = math.max(h, 18 + sh + 8) end
         h = math.max(h, stride)
     end
-    if i == 1 then usedH = 0 end
-    r:SetPoint("TOPLEFT", 16, -TOP - (wrapSub and usedH or (i - 1) * stride))
+    if i + base == 1 then usedH = 0 end
+    r:SetPoint("TOPLEFT", 16, -TOP - usedH)
     r:SetHeight(h)
     usedH = usedH + h
     r.icon:ClearAllPoints()
@@ -118,6 +122,25 @@ local function Fill(i, link, note, sub, label, icon, equip)
     r:Show()
 end
 
+
+-- a heading row for a section of the Upgrades list
+local function Head(i, text, note)
+    wrapSub = false
+    stride = 26
+    Fill(i, nil, note, nil, "|cffffd100" .. text .. "|r")
+    local r = Row(i + base)
+    r.icon:Hide()
+    r.name:ClearAllPoints()
+    r.name:SetPoint("LEFT", 0, 0)
+    r.name:SetWidth(WIDTH - 200)
+end
+
+-- one grey line saying why a section has nothing in it, with an optional smaller explanation under it
+local function Nothing(i, text, detail)
+    wrapSub = detail and true or false
+    stride = detail and 34 or 24
+    Fill(i, nil, nil, detail, "|cffaaaaaa" .. text .. "|r", "Interface\\Icons\\INV_Misc_QuestionMark")
+end
 
 local function Clean(t) return (tostring(t):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 -- Professions tab: gear and consumables that raise a profession skill or speed it up
@@ -241,6 +264,148 @@ local function DrawEnh()
     frame:SetHeight(TOP + math.max(usedH, 5 * stride) + 36)
 end
 
+-- Upgrades tab: what in your bags beats what you wear, where to get more, what the auction house has. Worn gear can be added.
+local function NoteFor(e)
+    local slot = ns.SLOT_NAMES[e.slot] or "?"
+    if e.empty then return ("|cff40ff40empty %s|r"):format(slot) end
+    if e.gain > 300 then return ("|cff40ff40big upgrade|r %s"):format(slot) end
+    return ("|cff40ff40+%d%%|r %s"):format(math.floor(e.gain + 0.5), slot)
+end
+
+local CAP_BAGS, CAP_GET, CAP_AH = 6, 6, 5
+
+local function SecBags()
+    local n = 1
+    local ok, list = pcall(ns.FindUpgrades)
+    if not ok then
+        Head(n, "In your bags") n = n + 1
+        Nothing(n, "Error: " .. tostring(list)) return n
+    end
+    Head(n, "In your bags", #list > CAP_BAGS and ("|cffaaaaaa+%d more|r"):format(#list - CAP_BAGS) or nil) n = n + 1
+    if #list == 0 then Nothing(n, "Nothing in your bags beats what you're wearing.") return n end
+    local pairsShown = false
+    for i = 1, math.min(#list, CAP_BAGS) do if list[i].combo then pairsShown = true break end end
+    stride, wrapSub = pairsShown and 34 or ROW_H, pairsShown
+    for i = 1, math.min(#list, CAP_BAGS) do
+        local u = list[i]
+        local note = NoteFor(u)
+        if u.tooHigh then note = note .. (" |cffffaa00lvl %d|r"):format(u.tooHigh) end
+        local sub
+        if u.combo then
+            local pn = LinkText(u.combo)
+            if pn then sub = "|cffaaaaaaas a pair with " .. Clean(pn) .. (u.comboOwned == "bag" and " (also in your bags)" or " (worn)") .. "|r" end
+        end
+        Fill(n, u.link, note, sub) n = n + 1
+    end
+    return n - 1
+end
+
+local function SecGet()
+    local n = 1
+    for _, cb in ipairs(frame.srcFilter.boxes) do if cb.kind then cb:SetChecked(ns.SourceOn(cb.kind)) end end
+    local list, pending, checked = ns.FindSources()
+    if not list then
+        Head(n, "Where to get more") n = n + 1
+        Nothing(n, "Nothing to check yet. The auction list below works for every class.") return n
+    end
+    if pending > 0 and not frame.retry and (frame.retries or 0) < 60 then
+        frame.retry = true      -- still working through the list: look again shortly (at most ~25 seconds)
+        frame.retries = (frame.retries or 0) + 1
+        C_Timer.After(0.4, function() frame.retry = nil ns.RefreshUI() end)
+    end
+    -- vendors you have visited that turned out not to sell the item: listed last, with a note
+    local ok, rest = {}, {}
+    for _, e in ipairs(list) do
+        if ns.VendorOutOfStock and ns.VendorOutOfStock(e) then rest[#rest + 1] = e else ok[#ok + 1] = e end
+    end
+    for _, e in ipairs(rest) do ok[#ok + 1] = e end
+    list = ok
+    Head(n, "Where to get more", #list > CAP_GET and ("|cffaaaaaa+%d more|r"):format(#list - CAP_GET) or nil) n = n + 1
+    if #list == 0 then
+        Nothing(n, pending > 0 and "Loading item data from the game... one moment."
+            or (checked or 0) == 0 and ("Nothing to check at level %d yet."):format(UnitLevel("player") or 0)
+            or ("None of %d known items beat what you're wearing."):format(checked or 0))
+        return n
+    end
+    stride, wrapSub = 34, true
+    for i = 1, math.min(#list, CAP_GET) do
+        local e = list[i]
+        local note = NoteFor(e) .. (e.tooHigh and (" |cffffaa00lvl %d|r"):format(e.tooHigh) or "")
+        local src = ("%s: %s"):format(e.how:sub(1, 1):upper() .. e.how:sub(2), e.where)
+        if e.note ~= "" then src = src .. " (" .. e.note .. ")" end
+        local gone = ns.VendorOutOfStock and ns.VendorOutOfStock(e)
+        if gone then
+            src = src .. "\n|cffff6060You checked " .. gone .. ": not for sale right now|r"
+        elseif e.how == "vendor" and ns.VendorCost then
+            local c = ns.VendorCost(e.id)
+            src = src .. (c and ("\n|cffffd100Cost: " .. c .. "|r") or "\n|cffaaaaaaCost: unknown until you visit the vendor|r")
+        end
+        local real = LinkText(e.link)
+        Fill(n, e.link, note, src, (real and real ~= e.link) and real or ("|cff%s%s|r"):format("1eff00", e.name)) n = n + 1
+    end
+    return n - 1
+end
+
+local function SecAH()
+    local n = 1
+    local st = ns.AH
+    local avail = ns.AuctionAvailable()
+    if avail and not st.ready then ns.AuctionStart() end
+    local list = avail and st.ready and not st.running and st.list or nil
+    local shown = list and math.min(#list, CAP_AH) or 0
+    Head(n, "At the auction house", list and #list > shown and ("|cffaaaaaa+%d more|r"):format(#list - shown) or nil) n = n + 1
+    if not avail then
+        Nothing(n, "No auction prices yet.", "Open the Auction House and wait for the scan to finish, then come back.") return n
+    end
+    if not list then
+        Nothing(n, ("Checking auction items... %d of %d"):format(st.done or 0, st.total or 0)) return n
+    end
+    if shown == 0 then
+        local detail = st.why and (("Of %d listings: %d need a higher level than %d, %d can't be used by your class or skills, %d are no better than yours, %d aren't gear."):format(st.total or 0, st.why.tooHigh, UnitLevel("player") or 0, st.why.unusable, st.why.noGain, st.why.notGear)) or nil
+        Nothing(n, "Nothing for sale in the last scan beats what you're wearing.", detail) return n
+    end
+    stride, wrapSub = 34, false
+    for i = 1, shown do
+        local e = list[i]
+        local afford = (GetMoney and GetMoney() or 0) >= e.price
+        local age = e.time and time and math.max(0, time() - e.time)
+        local ageText = age and (age >= 86400 and ("%dd ago"):format(age / 86400) or age >= 3600 and ("%dh ago"):format(age / 3600) or ("%dm ago"):format(age / 60)) or "?"
+        local sub = ("%s%s|r  (%s listed, scanned %s)"):format(afford and "|cffffffff" or "|cffff6060", ns.Money(e.price), tostring(e.n or "?"), ageText)
+        Fill(n, e.link, NoteFor(e), sub) n = n + 1
+    end
+    return n - 1
+end
+
+local function SecWorn()
+    local n = 1
+    local list = ns.EquippedScores()
+    Head(n, "What you're wearing") n = n + 1
+    stride, wrapSub = ROW_H, false
+    for _, e in ipairs(list) do
+        if n > 20 then break end
+        if e.link then Fill(n, e.link, ("%s  |cffaaaaaa%d pts|r"):format(ns.SLOT_NAMES[e.slot] or "?", math.floor(e.score + 0.5)))
+        else Fill(n, nil, ("|cffff6060empty|r %s"):format(ns.SLOT_NAMES[e.slot] or "?")) end
+        n = n + 1
+    end
+    return n - 1
+end
+
+local function DrawUpgrades()
+    frame.empty:Hide()
+    frame.more:SetText("")
+    frame.worn:SetChecked(ns.db and ns.db.showWorn and true or false)
+    base = 0
+    base = base + SecBags()
+    base = base + SecGet()
+    base = base + SecAH()
+    if ns.db and ns.db.showWorn then base = base + SecWorn() end
+    local used = base
+    base = 0
+    frame:SetHeight(TOP + math.max(usedH, 5 * ROW_H) + 36 + 22)    -- +22: the filter row sits at the bottom
+    frame.srcFilter:Show()
+    return used
+end
+
 local combatDirty
 function ns.RefreshUI()
     if not frame or not frame:IsShown() then return end
@@ -261,153 +426,13 @@ function ns.RefreshUI()
     frame.specBtn.text:SetText(spec.name)
     frame.info:SetText(("%s |cffaaaaaa(%s)|r   level %d"):format(class:sub(1, 1) .. class:sub(2):lower(), spec.role, UnitLevel("player") or 0))
     for k, b in pairs(frame.tabs) do b:SetEnabled(k ~= tab) end
-    if tab == "prof" then DrawProf() return end
-    if tab == "enh" then DrawEnh() return end
-    if tab == "bags" then
-        local ok, list = pcall(ns.FindUpgrades)
-        if not ok then
-            frame.empty:SetText("|cffff6060Error:|r " .. tostring(list))
-            frame.empty:SetWidth(WIDTH - 40)
-            frame.empty:Show()
-            frame.more:SetText("")
-            Resize(6)
-            return
-        end
-        if #list == 0 then
-            frame.empty:SetText("Nothing in your bags beats what you're wearing.")
-            frame.empty:Show()
-        else
-            frame.empty:Hide()
-        end
-        for i = 1, math.min(#list, ROWS) do if list[i].combo then stride = 34 wrapSub = true break end end   -- pairs get a second line
-        for i = 1, math.min(#list, ROWS) do
-            local u = list[i]
-            local slot = ns.SLOT_NAMES[u.slot] or "?"
-            local note
-            if u.empty then note = ("|cff40ff40empty %s|r"):format(slot)
-            elseif u.gain > 300 then note = ("|cff40ff40big upgrade|r %s"):format(slot)
-            else note = ("|cff40ff40+%d%%|r %s"):format(math.floor(u.gain + 0.5), slot) end
-            if u.tooHigh then note = note .. (" |cffffaa00lvl %d|r"):format(u.tooHigh) end
-            local sub
-            if u.combo and LinkText then
-                local pn = LinkText(u.combo)
-                if pn then sub = "|cffaaaaaaas a pair with " .. Clean(pn) .. (u.comboOwned == "bag" and " (also in your bags)" or " (worn)") .. "|r" end
-            end
-            Fill(i, u.link, note, sub)
-        end
-        Resize(math.min(#list, ROWS))
-        frame.more:SetText(#list > ROWS and ("+%d more"):format(#list - ROWS) or "")
-    elseif tab == "worn" then
-        frame.empty:Hide()
-        local list = ns.EquippedScores()
-        Resize(math.min(#list, 19))
-        local i = 0
-        for _, e in ipairs(list) do
-            i = i + 1
-            if i > 19 then break end
-            if e.link then Fill(i, e.link, ("%s  |cffaaaaaa%d pts|r"):format(ns.SLOT_NAMES[e.slot] or "?", math.floor(e.score + 0.5)))
-            else Fill(i, nil, ("|cffff6060empty|r %s"):format(ns.SLOT_NAMES[e.slot] or "?")) end
-        end
-        frame.more:SetText("")
-    elseif tab == "ah" then
-        local st = ns.AH
-        if not ns.AuctionAvailable() then
-            Resize(6)
-            frame.empty:SetText("No auction prices yet.\nOpen the Auction House and wait for the scan to finish (Gearhawk reads it, and so can another installed add-on that saves scans), then come back.")
-            frame.empty:Show()
-            frame.more:SetText("")
-            return
-        end
-        if not st.ready then ns.AuctionStart() end
-        stride = 34
-        if st.running then
-            Resize(6)
-            frame.empty:SetText(("Checking auction items... %d of %d"):format(st.done, st.total) .. ((st.errors or 0) > 0 and ("\n(%d unreadable, last: %s)"):format(st.errors, tostring(st.lastError):sub(1, 90)) or ""))
-            frame.empty:Show()
-            frame.more:SetText("")
-            return
-        end
-        local list = st.list
-        local shown = math.min(#list, 12)
-        if shown == 0 then
-            frame.empty:SetText(((st.errors or 0) > 0 and ("%d items couldn't be read (%s). "):format(st.errors, tostring(st.lastError)) or "") .. "Nothing for sale in the last scan beats what you're wearing."
-                .. (st.why and (("\n|cffaaaaaaOf %d listings: %d need a higher level than %d, %d can't be used by your class or skills, %d are no better than yours, %d aren't gear.|r"):format(st.total or 0, st.why.tooHigh, UnitLevel("player") or 0, st.why.unusable, st.why.noGain, st.why.notGear)) or ""))
-            frame.empty:Show()
-        else
-            frame.empty:Hide()
-        end
-        for i = 1, shown do
-            local e = list[i]
-            local slot = ns.SLOT_NAMES[e.slot] or "?"
-            local note = e.empty and ("|cff40ff40empty %s|r"):format(slot)
-                or (e.gain > 300 and ("|cff40ff40big upgrade|r %s"):format(slot)
-                or ("|cff40ff40+%d%%|r %s"):format(math.floor(e.gain + 0.5), slot))
-            local afford = (GetMoney and GetMoney() or 0) >= e.price
-            local age = e.time and time and math.max(0, time() - e.time)
-            local ageText = age and (age >= 86400 and ("%dd ago"):format(age / 86400) or age >= 3600 and ("%dh ago"):format(age / 3600) or ("%dm ago"):format(age / 60)) or "?"
-            local sub = ("%s%s|r  (%s listed, scanned %s)"):format(afford and "|cffffffff" or "|cffff6060", ns.Money(e.price), tostring(e.n or "?"), ageText)
-            Fill(i, e.link, note, sub)
-        end
-        Resize(math.max(shown, 5))
-        frame.more:SetText(#list > shown and ("+%d more"):format(#list - shown) or "")
-    else
-        for _, cb in ipairs(frame.srcFilter.boxes) do cb:SetChecked(ns.SourceOn(cb.kind)) end
-        local list, pending, checked = ns.FindSources()
-        if not list then
-            Resize(6)
-            frame.empty:SetText("Nothing to check yet. The Auction tab works for every class.")
-            frame.empty:Show()
-            frame.more:SetText("")
-            return
-        end
-        stride = 34
-        wrapSub = true
-        if pending > 0 and not frame.retry and (frame.retries or 0) < 60 then
-            frame.retry = true      -- still working through the list: look again shortly (at most ~25 seconds)
-            frame.retries = (frame.retries or 0) + 1
-            C_Timer.After(0.4, function() frame.retry = nil ns.RefreshUI() end)
-        end
-        local shown = #list
-        if shown == 0 then
-            frame.empty:SetText(pending > 0 and "Loading item data from the game... one moment."
-                or (checked or 0) == 0 and ("Nothing to check at level %d yet. What to get uses the built-in cloth lists plus gear your other characters hold or can craft (shown when that saved data is available). Try the Auction tab."):format(UnitLevel("player") or 0)
-                or ("Checked %d known items for level %d: none beat what you're wearing. Try the Auction tab."):format(checked or 0, UnitLevel("player") or 0))
-            frame.empty:Show()
-        else
-            frame.empty:Hide()
-        end
-        -- vendors you have visited that turned out not to sell the item: listed last, with a note
-        do
-            local ok, rest = {}, {}
-            for _, e in ipairs(list) do
-                if ns.VendorOutOfStock and ns.VendorOutOfStock(e) then rest[#rest + 1] = e else ok[#ok + 1] = e end
-            end
-            for _, e in ipairs(rest) do ok[#ok + 1] = e end
-            list = ok
-        end
-        for i = 1, shown do
-            local e = list[i]
-            local slot = ns.SLOT_NAMES[e.slot] or "?"
-            local note = e.empty and ("|cff40ff40empty %s|r"):format(slot)
-                or (e.gain > 300 and ("|cff40ff40big upgrade|r %s"):format(slot)
-                or ("|cff40ff40+%d%%|r %s"):format(math.floor(e.gain + 0.5), slot))
-            note = note .. (e.tooHigh and (" |cffffaa00lvl %d|r"):format(e.tooHigh) or "")
-            local src = ("%s: %s"):format(e.how:sub(1, 1):upper() .. e.how:sub(2), e.where)
-            if e.note ~= "" then src = src .. " (" .. e.note .. ")" end
-            local gone = ns.VendorOutOfStock and ns.VendorOutOfStock(e)
-            if gone then
-                src = src .. "\n|cffff6060You checked " .. gone .. ": not for sale right now|r"
-            elseif e.how == "vendor" and ns.VendorCost then
-                local c = ns.VendorCost(e.id)
-                src = src .. (c and ("\n|cffffd100Cost: " .. c .. "|r") or "\n|cffaaaaaaCost: unknown until you visit the vendor|r")
-            end
-            local real = LinkText(e.link)
-            Fill(i, e.link, note, src, (real and real ~= e.link) and real or ("|cff%s%s|r"):format("1eff00", e.name))
-        end
-        Resize(5)
-        if shown > 0 then frame:SetHeight(TOP + math.max(usedH, 5 * stride) + 36 + 22) end   -- +22: the Quest/Dungeon/Battleground/Vendor row sits at the bottom
-        frame.more:SetText("")
+    frame.sub:SetShown(tab == "extra")
+    if tab == "extra" then
+        for k, b in pairs(frame.subBtns) do b:SetEnabled(k ~= extraSub) end
+        if extraSub == "prof" then DrawProf() else DrawEnh() end
+        return
     end
+    DrawUpgrades()
 end
 
 local function Build()
@@ -472,16 +497,29 @@ local function Build()
     menu:SetScript("OnShow", menu.Populate)
     frame.tabs = {}
     local x = 14
-    for _, t in ipairs({ { "bags", "Inventory" }, { "worn", "Equipped" }, { "src", "What to get" }, { "ah", "Auction" }, { "prof", "Professions" }, { "enh", "Enchants" }, { "bis", "Best in slot" } }) do
-        local b = Button(frame, t[2], 70, function()
+    for _, t in ipairs({ { "up", "Upgrades", 110 }, { "extra", "Extras", 90 }, { "bis", "Best in slot", 110 } }) do
+        local b = Button(frame, t[2], t[3], function()
             if t[1] == "bis" then if ns.ToggleBis then ns.ToggleBis() end return end    -- opens its own window
             tab = t[1] ns.RefreshUI()
         end)
         b:SetPoint("TOPLEFT", x, -58)
         frame.tabs[t[1]] = b
-        x = x + 72
+        x = x + t[3] + 2
     end
-    -- What to get: which kinds of source this character wants to see
+    -- Extras shows one list at a time
+    frame.sub = CreateFrame("Frame", nil, frame)
+    frame.sub:SetSize(180, 22)
+    frame.sub:SetPoint("TOPRIGHT", -14, -58)
+    frame.subBtns = {}
+    local sx = 0
+    for _, t in ipairs({ { "enh", "Enchants", 84 }, { "prof", "Professions", 92 } }) do
+        local b = Button(frame.sub, t[2], t[3], function() extraSub = t[1] ns.RefreshUI() end)
+        b:SetPoint("LEFT", sx, 0)
+        frame.subBtns[t[1]] = b
+        sx = sx + t[3] + 2
+    end
+    frame.sub:Hide()
+    -- Upgrades: which kinds of source this character wants to see in the list
     frame.srcFilter = CreateFrame("Frame", nil, frame)
     frame.srcFilter:SetSize(WIDTH - 28, 20)
     frame.srcFilter:SetPoint("BOTTOMLEFT", 14, 30)
@@ -512,6 +550,26 @@ local function Build()
         frame.srcFilter.boxes[#frame.srcFilter.boxes + 1] = cb
         fx = fx + 28 + math.max(40, (fs:GetStringWidth() or 40))
     end
+    do
+        local cb = CreateFrame("CheckButton", nil, frame.srcFilter, "UICheckButtonTemplate")
+        cb:SetSize(22, 22)
+        cb:SetPoint("LEFT", fx, 0)
+        local fs = cb.Text or cb.text or cb:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetText("Equipped")
+        fs:ClearAllPoints()
+        fs:SetPoint("LEFT", cb, "RIGHT", 0, 1)
+        cb:SetScript("OnClick", function(self)
+            if ns.db then ns.db.showWorn = self:GetChecked() and true or false end
+            ns.RefreshUI()
+        end)
+        cb:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Also list what you are wearing, with a score for each slot", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        cb:SetScript("OnLeave", GameTooltip_Hide)
+        frame.worn = cb
+    end
     frame.srcFilter:Hide()
     frame.empty = frame:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     frame.empty:SetPoint("TOP", 0, -TOP - 30)
@@ -534,7 +592,7 @@ local function Build()
             return
         end
         if event == "GET_ITEM_INFO_RECEIVED" then
-            if (tab ~= "src" and tab ~= "ah") or not frame:IsShown() or frame.pend then return end
+            if tab == "bis" or not frame:IsShown() or frame.pend then return end
             frame.pend = true      -- one refresh for a burst of item data
             C_Timer.After(0.5, function() frame.pend = nil ns.RefreshUI() end)
             return
@@ -555,6 +613,9 @@ end
 
 function ns.OpenTab(t)
     if not frame then Build() end
+    -- the older tab names still work
+    if t == "bags" or t == "worn" or t == "src" or t == "ah" then t = "up"
+    elseif t == "prof" or t == "enh" then extraSub = t t = "extra" end
     tab = t
     frame:Show()
     ns.RefreshUI()

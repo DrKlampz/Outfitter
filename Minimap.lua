@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Minimap button: left click opens the window, right click opens "What to get",
+-- Minimap button: left click opens the window, right click opens the Upgrades list,
 -- drag to move it around the minimap. /hawk minimap hides or shows it.
 local btn
 local ICON = "Interface\\Icons\\INV_Helmet_01"

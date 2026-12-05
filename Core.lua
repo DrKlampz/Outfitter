@@ -307,7 +307,7 @@ function ns.StartAlerts()
                 end
             end
         end
-        if n > 4 then ns.Print(("...and %d more on your other characters. Open Gearhawk, What to get."):format(n - 4)) end
+        if n > 4 then ns.Print(("...and %d more on your other characters. Open Gearhawk, Upgrades."):format(n - 4)) end
     end
     C_Timer.After(15, AltCheck)
     local ev2 = CreateFrame("Frame")
