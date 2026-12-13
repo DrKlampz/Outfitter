@@ -1,8 +1,11 @@
 # Gearhawk
 
-## v0.12.6
+## v0.12.7
 
 - Updated data from ForeverDB (build 71346): quest, zone and gear lists refreshed.
+
+## v0.12.6
+
 - New: one welcome window and one What's new window for all of the add-ons (type /myaddons or /whatsnew to open them again), and a one-window health overview in the issue log
 - New: every window now wears your faction's look out of the box (red for Horde, blue for Alliance, with the faction crest) with the plain X close button, and window looks are synced between windows by default
 - New: much more artwork to pick from under Options and looks > Artwork: crests, dividers, banners and edge borders in fret, cloud, Celtic, scroll, flourish, geometric and circuit-board styles
