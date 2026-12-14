@@ -17,7 +17,17 @@ local function Verdict(link)
     local line
     if r.unusable then
         local why = type(r.unusable) == "string" and r.unusable:match("^train (.+)") 
-        line = why and ("|cffff6060Gearhawk: you can't use this yet, you have not learned " .. why .. " (weapon trainer)|r") or "|cffff6060Gearhawk: you can't use this|r"
+        local role = type(r.unusable) == "string" and (r.unusable:find("one-hander and a shield", 1, true) or r.unusable:find("use a shield", 1, true))
+        if why then
+            line = "|cffff6060Gearhawk: you can't use this yet, you have not learned " .. why .. " (weapon trainer)|r"
+        elseif role then
+            -- you can wield it; it just does not fit the spec Gearhawk is scoring for
+            line = "|cffffaa00Gearhawk: you can wield this, but your spec (" .. r.unusable .. ") would not use it. Change the spec in Gearhawk to compare it.|r"
+        elseif type(r.unusable) == "string" then
+            line = "|cffff6060Gearhawk: you can't use this (" .. r.unusable .. ")|r"
+        else
+            line = "|cffff6060Gearhawk: you can't use this|r"
+        end
     elseif r.empty then
         line = "|cff40ff40Gearhawk: UPGRADE, fills an empty slot|r"
         if r.tooHigh then line = line .. (" |cffffaa00(needs level %d)|r"):format(r.tooHigh) end
