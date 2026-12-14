@@ -1,5 +1,9 @@
 # Gearhawk
 
+## v0.12.9
+
+- Fixed: a long Gearhawk line made the item tooltip very wide. The line now wraps to the width of the rest of the tooltip.
+
 ## v0.12.8
 
 - Fixed: the tooltip said "you can't use this" on a two-hander for a tank spec even though you can wield it. It now says you can wield it but your spec (a one-hander and a shield) would not use it, and to change the spec in Gearhawk to compare. Other "can't use" lines now give the reason.

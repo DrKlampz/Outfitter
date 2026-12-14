@@ -64,7 +64,7 @@ local function Add(tip, link)
     if not line then return end
     tip.gearhawkDone = link
     tip:AddLine(" ")
-    tip:AddLine(line)
+    tip:AddLine(line, 1, 1, 1, true)
     tip:Show()
 end
 
@@ -100,7 +100,7 @@ local function HookDialogue()
         if not line then return end
         tip.gearhawkData, tip.gearhawkLink = tip.tooltipData, link
         tip:AddLine(" ")
-        tip:AddLine(line)
+        tip:AddLine(line, 1, 1, 1, true)
         return true
     end)
 end
