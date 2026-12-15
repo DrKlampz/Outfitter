@@ -2,6 +2,7 @@
 local C = _G.AddonChangelog or {}
 _G.AddonChangelog = C
 C["Gearhawk"] = {
+    { v = "0.12.10", "New: Update check: each addon now tells you in chat, once, when a newer version is out. Players running it share their version with guildmates and group members, and anyone with an older copy is told. Nothing is sent to any website." },
     { v = "0.12.9", "Fixed: a long Gearhawk line made the item tooltip very wide. The line now wraps to the width of the rest of the tooltip." },
     { v = "0.12.8", "Fixed: the tooltip said \"you can't use this\" on a two-hander for a tank spec even though you can wield it. It now says you can wield it but your spec (a one-hander and a shield) would not use it, and to change the spec in Gearhawk to compare. Other \"can't use\" lines now give the reason." },
     { v = "0.12.7", "Updated data from ForeverDB (build 71346): quest, zone and gear lists refreshed." },
@@ -13,5 +14,4 @@ C["Gearhawk"] = {
     { v = "0.12.1", "New: the issue window (/issues) has a \"Copy for Discord\" button: it puts the issues in a message ready to paste into a Discord DM (add-ons cannot reach Discord themselves). Routine records such as a throttled auction house or a sound that played are filed under Notes, not counted as issues" },
     { v = "0.12.0", "New: Best in slot tab (also `/hawk bis`). Pick any class, spec and level from 10 to 60 (or \"My character\") and see the best item for every slot: head to trinkets, both rings and trinkets, and the weapon sets (two-handed, main hand plus off hand, ranged: bows, guns, crossbows, thrown, wands). Every item the class can use at that level is ranked with the same spec weights and real tooltips as the rest of Gearhawk,...", "Data: item lists come from ForeverDB.net (https://foreverdb.net), see NOTICE.txt" },
     { v = "0.11.18", "Fixed: rogues can use one-handed axes, so Gearhawk no longer marks them unusable or leaves them out of rogue builds. Two-handed axes still count as unusable for rogues, and anything the game itself shows in red is still flagged", "Fixed: dodge, parry, block, hit and crit lines worded \"Increases your chance to...\" (instead of \"Improves\") are now counted, so tanks and melee no longer lose those stats on gear that words them that way" },
-    { v = "0.11.17", "New: crests for the window watermark. Pick one from the watermark/emblem list in the Look options: the Horde and Alliance crests, the Alliance lion, Kirin Tor, a Horde symbol, and a crest for every race (Human, Dwarf, Night Elf, Gnome, Draenei, Worgen, Orc, Troll, Tauren, Forsaken, Blood Elf, Goblin, Pandaren). The race and faction crests always show in their own colors" },
 }

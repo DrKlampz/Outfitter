@@ -1,5 +1,9 @@
 # Gearhawk
 
+## v0.12.10
+
+- New: Update check: each addon now tells you in chat, once, when a newer version is out. Players running it share their version with guildmates and group members, and anyone with an older copy is told. Nothing is sent to any website.
+
 ## v0.12.9
 
 - Fixed: a long Gearhawk line made the item tooltip very wide. The line now wraps to the width of the rest of the tooltip.

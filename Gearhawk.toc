@@ -31,3 +31,4 @@ EnhData.lua
 Enh.lua
 UI.lua
 Minimap.lua
+VersionCheck.lua
