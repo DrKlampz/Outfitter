@@ -1,5 +1,9 @@
 # Gearhawk
 
+## v0.12.13
+
+- Fixed: the Gearhawk window no longer grows taller than the screen. When a list is long (Extras enchants, Upgrades), the window stops at about 85% of the screen height and the list scrolls with the mouse wheel or the scroll bar.
+
 ## v0.12.12
 
 - Fixed: the built-in quest reward list no longer suggests quests that don't exist in WoW Forever (about 190 were removed), and quest minimum levels now match the game's.

@@ -11,6 +11,24 @@ local usedH = 0         -- height of the rows placed so far (rows can wrap onto 
 local wrapSub = false   -- Where-to-get rows let the second line wrap instead of cutting it off
 local TOP = 90          -- y of the first row
 local WIDTH = 520
+local scroll, content   -- the list scrolls inside the window when it is taller than the screen allows
+local bottomPad = 36
+local lastKey
+
+-- size the window to the list, but never taller than about 85% of the screen: past that the list scrolls
+local function SetListH(listH, extra)
+    bottomPad = 36 + (extra or 0)
+    local want = TOP + listH + bottomPad
+    local sc = frame:GetScale() or 1
+    local maxH = math.floor((UIParent:GetHeight() or 768) * 0.85 / (sc > 0 and sc or 1))
+    frame:SetHeight(math.max(120, math.min(want, maxH)))
+    if scroll then
+        scroll:ClearAllPoints()
+        scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -TOP)
+        scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -30, bottomPad)
+    end
+    if content then content:SetHeight(math.max(1, listH)) end
+end
 
 local function Button(parent, text, w, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -22,9 +40,9 @@ end
 
 local function Row(i)
     if rows[i] then return rows[i] end
-    local r = CreateFrame("Button", nil, frame)
-    r:SetSize(WIDTH - 32, ROW_H)
-    r:SetPoint("TOPLEFT", 16, -TOP - (i - 1) * ROW_H)
+    local r = CreateFrame("Button", nil, content or frame)
+    r:SetSize(WIDTH - 48, ROW_H)
+    r:SetPoint("TOPLEFT", 2, -(i - 1) * ROW_H)
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(22, 22)
     r.icon:SetPoint("LEFT", 0, 0)
@@ -35,7 +53,7 @@ local function Row(i)
     r.name:SetMaxLines(1)
     r.sub = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     r.sub:SetPoint("TOPLEFT", r.icon, "BOTTOMRIGHT", 6, -1)
-    r.sub:SetWidth(WIDTH - 32 - 34)
+    r.sub:SetWidth(WIDTH - 48 - 34)
     r.sub:SetJustifyH("LEFT")
     r.sub:SetMaxLines(1)
     r.note = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -60,7 +78,7 @@ end
 
 local function Resize(n)
     if n < 6 then n = 6 end
-    frame:SetHeight(TOP + n * stride + 36 + (tab == "up" and 22 or 0))
+    SetListH(n * stride, tab == "up" and 22 or 0)
     if frame.srcFilter then frame.srcFilter:SetShown(tab == "up") end
 end
 
@@ -103,7 +121,7 @@ local function Fill(i, link, note, sub, label, icon, equip)
         h = math.max(h, stride)
     end
     if i + base == 1 then usedH = 0 end
-    r:SetPoint("TOPLEFT", 16, -TOP - usedH)
+    r:SetPoint("TOPLEFT", 2, -usedH)
     r:SetHeight(h)
     usedH = usedH + h
     r.icon:ClearAllPoints()
@@ -199,7 +217,7 @@ local function DrawProf()
         frame.empty:Show()
     end
     Resize(math.max(n, 5))
-    frame:SetHeight(TOP + math.max(usedH, 5 * stride) + 36)
+    SetListH(math.max(usedH, 5 * stride))
 end
 
 
@@ -261,7 +279,7 @@ local function DrawEnh()
     end
     frame.more:SetText(hidden > 0 and not showAllEnh and ("%d more hidden (effects Gearhawk cannot rank, or skill far above your level)"):format(hidden) or "")
     Resize(math.max(n, 5))
-    frame:SetHeight(TOP + math.max(usedH, 5 * stride) + 36)
+    SetListH(math.max(usedH, 5 * stride))
 end
 
 -- Upgrades tab: what in your bags beats what you wear, where to get more, what the auction house has. Worn gear can be added.
@@ -401,7 +419,7 @@ local function DrawUpgrades()
     if ns.db and ns.db.showWorn then base = base + SecWorn() end
     local used = base
     base = 0
-    frame:SetHeight(TOP + math.max(usedH, 5 * ROW_H) + 36 + 22)    -- +22: the filter row sits at the bottom
+    SetListH(math.max(usedH, 5 * ROW_H), 22)    -- +22: the filter row sits at the bottom
     frame.srcFilter:Show()
     return used
 end
@@ -418,6 +436,8 @@ function ns.RefreshUI()
         end
         return
     end
+    local key = tab .. "|" .. extraSub
+    if key ~= lastKey then lastKey = key if scroll then scroll:SetVerticalScroll(0) end end
     for _, r in ipairs(rows) do r:Hide() end
     stride = ROW_H
     wrapSub = false
@@ -579,6 +599,18 @@ local function Build()
         frame.worn = cb
     end
     frame.srcFilter:Hide()
+    scroll = CreateFrame("ScrollFrame", "GearhawkListScroll", frame, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -TOP)
+    scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -30, bottomPad)
+    content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(WIDTH - 48, 1)
+    scroll:SetScrollChild(content)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local range = self:GetVerticalScrollRange() or 0
+        local v = (self:GetVerticalScroll() or 0) - delta * ROW_H * 3
+        self:SetVerticalScroll(math.max(0, math.min(range, v)))
+    end)
     frame.empty = frame:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     frame.empty:SetPoint("TOP", 0, -TOP - 30)
     frame.more = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
