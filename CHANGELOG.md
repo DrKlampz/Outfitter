@@ -1,5 +1,9 @@
 # Gearhawk
 
+## v0.12.11
+
+- Updated: the Best in slot item lists and where each item comes from were refreshed from the latest ForeverDB data (December 17).
+
 ## v0.12.10
 
 - New: Update check: each addon now tells you in chat, once, when a newer version is out. Players running it share their version with guildmates and group members, and anyone with an older copy is told. Nothing is sent to any website.
