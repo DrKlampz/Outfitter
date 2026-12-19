@@ -1,5 +1,9 @@
 # Gearhawk
 
+## v0.12.12
+
+- Fixed: the built-in quest reward list no longer suggests quests that don't exist in WoW Forever (about 190 were removed), and quest minimum levels now match the game's.
+
 ## v0.12.11
 
 - Updated: the Best in slot item lists and where each item comes from were refreshed from the latest ForeverDB data (December 17).
