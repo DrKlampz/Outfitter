@@ -1,5 +1,9 @@
 # Gearhawk
 
+## v0.12.14
+
+- Updated: best-in-slot lists, gear sources and enchant data refreshed from the latest ForeverDB data (build 71542, December 19).
+
 ## v0.12.13
 
 - Fixed: the Gearhawk window no longer grows taller than the screen. When a list is long (Extras enchants, Upgrades), the window stops at about 85% of the screen height and the list scrolls with the mouse wheel or the scroll bar.
