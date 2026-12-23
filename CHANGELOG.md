@@ -3,6 +3,8 @@
 ## v0.12.15
 
 - New: items are now scored for Expertise, Haste, Dodge Rating and Parry Rating (and Hit and Critical Strike given as ratings). Before, those stat lines counted as zero, so a melee upgrade with Expertise could rank too low. Warriors, rogues, paladins, hunters, shamans, druids and tanks get Expertise; every spec gets Haste. The rating-to-percent numbers are level 60 estimates.
+- Fixed: characters with two-part names (like Dr Flamel) are now handled in the update check, so you are never mistaken for someone else, and the issue report's Discord text shows your whole name.
+- Fixed: your own character is no longer counted as another character's gear source when your name has two parts.
 
 ## v0.12.14
 

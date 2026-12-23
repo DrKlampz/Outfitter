@@ -1001,7 +1001,7 @@ local function DynamicSources(have, known)
     local out = {}
     local db = Loaded("Profiteer") and _G.ProfiteerDB or nil
     if type(db) ~= "table" then return out end
-    local me = UnitName and UnitName("player")
+    local me = (function() local a, b = UnitName and UnitName("player"); if type(a) == "string" and type(b) == "string" and b ~= "" and not a:find(" ", 1, true) and b ~= (GetRealmName and GetRealmName()) and b ~= (GetNormalizedRealmName and GetNormalizedRealmName()) and not b:find("^CAMWOW") then return a .. " " .. b end return a end)()
     local names = type(db.names) == "table" and db.names or {}
     local function wearable(id)
         local w = wearCache[id]
