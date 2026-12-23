@@ -1,5 +1,9 @@
 # Gearhawk
 
+## v0.12.15
+
+- New: items are now scored for Expertise, Haste, Dodge Rating and Parry Rating (and Hit and Critical Strike given as ratings). Before, those stat lines counted as zero, so a melee upgrade with Expertise could rank too low. Warriors, rogues, paladins, hunters, shamans, druids and tanks get Expertise; every spec gets Haste. The rating-to-percent numbers are level 60 estimates.
+
 ## v0.12.14
 
 - Updated: best-in-slot lists, gear sources and enchant data refreshed from the latest ForeverDB data (build 71542, December 19).

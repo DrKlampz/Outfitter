@@ -60,6 +60,33 @@ local PRIMARY = { Strength = "STR", Agility = "AGI", Stamina = "STA", Intellect 
 
 local function Add(t, k, v) t[k] = (t[k] or 0) + v end
 
+-- Forever puts Expertise, Haste, Hit, Critical Strike, Dodge and Parry on gear as ratings. They are turned into percent here so
+-- the weights (which are per percent) apply. The rating-per-percent numbers are the level 60 estimates and can be corrected here.
+local RATING_PER_PCT = { hit = 10, spellhit = 8, crit = 14, haste = 10, expertise = 16, dodge = 12, parry = 12 }
+local RATING_NAME = {
+    ["expertise"] = "expertise", ["haste"] = "haste", ["hit"] = "hit", ["hit chance"] = "hit",
+    ["critical strike"] = "crit", ["crit"] = "crit", ["critical strike chance"] = "crit",
+    ["spell hit"] = "spellhit", ["spell critical strike"] = "crit", ["spell crit"] = "crit",
+    ["dodge"] = "dodge", ["parry"] = "parry",
+}
+local function AddRating(t, name, n, isPercent, isPoints)
+    local kind = RATING_NAME[name:lower()]
+    if not kind or not n then return false end
+    local pct
+    if isPercent then pct = n
+    elseif isPoints and kind == "expertise" then pct = n * 0.25      -- the old expertise skill points: each is 0.25% less dodge or parry
+    else pct = n / RATING_PER_PCT[kind] end
+    if kind == "hit" then Add(t, "HIT", pct) Add(t, "SPHIT", pct * 10 / 8)
+    elseif kind == "spellhit" then Add(t, "SPHIT", pct) Add(t, "HIT", pct * 8 / 10)
+    elseif kind == "crit" then Add(t, "CRIT", pct) Add(t, "SPCRIT", pct)
+    elseif kind == "haste" then Add(t, "HASTE", pct)
+    elseif kind == "expertise" then Add(t, "EXP", pct)
+    elseif kind == "dodge" then Add(t, "DODGE", pct)
+    elseif kind == "parry" then Add(t, "PARRY", pct) end
+    return true
+end
+ns.AddRating = AddRating
+
 local function ParseLine(t, text)
     -- the game already adds enchants and gems into the item's stat lines (the "Enchanted: ..." line
     -- only describes them), so counting them again would double the value
@@ -80,6 +107,15 @@ local function ParseLine(t, text)
     end
     -- the game writes big numbers with a thousands comma ("1,548 Armor"); without this the armor line was missed
     text = text:gsub("(%d),(%d%d%d)", "%1%2")
+    -- "+5 Expertise Rating", "+12 Dodge Rating", "+6 Haste", "+5 Expertise"
+    do
+        local n1, nm1 = text:match("^%+(%d+) ([%a ]-) Rating$")
+        if n1 and AddRating(t, nm1, tonumber(n1)) then return end
+        n1, nm1 = text:match("^%+(%d+) (Expertise)$")
+        if n1 and AddRating(t, nm1, tonumber(n1), false, true) then return end
+        n1, nm1 = text:match("^%+(%d+) (Haste)$")
+        if n1 and AddRating(t, nm1, tonumber(n1)) then return end
+    end
     -- plain suffix/enchant forms
     do
         local n3, sch = text:match("^%+(%d+) (%a+) Spell Damage$")
@@ -120,6 +156,19 @@ local function ParseLine(t, text)
     if body:find("when fighting") or body:find("against ") then return end
     local hv, dv = body:match("Increases healing done by up to (%d+) and damage done by up to (%d+) for all magical spells")
     if hv then Add(t, "HEAL", tonumber(hv)) Add(t, "SP", tonumber(dv)) return end
+    -- "Increases your expertise rating by 5." / "Increases your haste rating by 8." / "Increases your haste by 3%."
+    do
+        local nm, rv = body:match("I%a+ your ([%a ]-) rating by (%d+)")
+        if not nm then nm, rv = body:match("I%a+ ([%a ]-) rating by (%d+)") end
+        if nm and AddRating(t, nm, tonumber(rv)) then return end
+        local pv
+        nm, pv = body:match("I%a+ your (%a+) by (%d+)%%")
+        if nm and nm:lower() == "haste" and AddRating(t, nm, tonumber(pv), true) then return end
+        nm, pv = body:match("I%a+ your (%a+) by (%d+)%.?$")
+        if nm and nm:lower() == "expertise" and AddRating(t, nm, tonumber(pv), false, true) then return end
+        pv = body:match("I%a+ your attack speed by (%d+)%%") or body:match("I%a+ your melee haste by (%d+)%%") or body:match("I%a+ your spell haste by (%d+)%%")
+        if pv then Add(t, "HASTE", tonumber(pv)) return end
+    end
     v = body:match("Increases attack power by (%d+)") or body:match("^%+(%d+) Attack Power")
     if v then Add(t, "AP", tonumber(v)) return end
     v = body:match("Increases ranged attack power by (%d+)")

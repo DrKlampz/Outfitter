@@ -55,6 +55,24 @@ set("DRUID", "Feral (cat)", "dps", { AGI = 1.6, STR = 2.0, STA = 0.5, AP = 0.8, 
 set("DRUID", "Feral (bear)", "tank", { STA = 1.5, AGI = 1.2, STR = 0.5, ARMOR = 0.1, DEF = 1.0, DODGE = 14, AP = 0.3, HIT = 4, CRIT = 4 })
 set("DRUID", "Restoration", "healer", { INT = 0.9, SPI = 1.0, STA = 0.4, HEAL = 1.0, SP = 0.4, MP5 = 2.5, SPCRIT = 6, ARMOR = 0.01 })
 
+-- Expertise (less dodge and parry on your attacks) and Haste, per percent like the other weights. Worked out from each spec's own
+-- numbers so every spec has them: melee value expertise a bit under hit, and haste a bit under crit; casters and healers value haste
+-- about like crit; tanks care little about either. Set sp.w.EXP / sp.w.HASTE by hand on a spec to override.
+for _, specs in pairs(W) do
+    for _, sp in ipairs(specs) do
+        local w = sp.w
+        if w.EXP == nil then
+            if sp.role == "tank" then w.EXP = (w.HIT or 4) * 0.8
+            elseif w.CRIT and not w.SP then w.EXP = (w.HIT or 12) * 0.7 end
+        end
+        if w.HASTE == nil then
+            if sp.role == "tank" then w.HASTE = 1
+            elseif w.SP then w.HASTE = (w.SPCRIT or 8) * (sp.role == "healer" and 0.8 or 1.0)
+            else w.HASTE = (w.CRIT or 14) * 0.9 end
+        end
+    end
+end
+
 -- "X% of your mana regeneration continues while casting": worth most to healers, a good bit to casters
 for _, specs in pairs(W) do
     for _, sp in ipairs(specs) do
