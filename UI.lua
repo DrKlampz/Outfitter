@@ -654,6 +654,7 @@ local function Build()
         ns.RefreshUI()
     end)
     table.insert(UISpecialFrames, "GearhawkFrame")
+    frame:Hide()   -- a new frame starts shown; without this the first minimap click built it and then hid it
 end
 
 function ns.ToggleUI()
