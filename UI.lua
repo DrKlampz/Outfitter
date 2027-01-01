@@ -2,7 +2,7 @@ local _, ns = ...
 local frame
 local rows = {}
 local tab = "up"          -- "up" (upgrades), "extra" (enchants and professions) or "bis" (its own window)
-local extraSub = "enh"    -- which list the Extras tab shows: "enh" or "prof"
+local extraSub = "enh"    -- which list the Enhancements tab shows: "enh" or "prof"
 local base = 0            -- rows already used by earlier sections of the same list
 
 local ROW_H, ROWS = 24, 12
@@ -61,6 +61,7 @@ local function Row(i)
     r.note:SetWidth(150)
     r.note:SetJustifyH("RIGHT")
     r:SetScript("OnEnter", function(self)
+        if self.enh and ns.EnhSuggest and ns.EnhSuggest.Tooltip then ns.EnhSuggest.Tooltip(self, self.enh) return end
         if self.link and GameTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetHyperlink(self.link)
@@ -132,6 +133,7 @@ local function Fill(i, link, note, sub, label, icon, equip)
     r.note:ClearAllPoints()
     if sub then r.note:SetPoint("TOPRIGHT", -2, -2) else r.note:SetPoint("RIGHT", -2, 0) end
     r.link = link
+    r.enh = nil
     r.wear = equip
     local tex = icon or ns.ItemIcon(link) or "Interface\\Icons\\INV_Misc_QuestionMark"
     r.icon:SetTexture(tex)
@@ -252,6 +254,7 @@ local function DrawEnh()
     local n = 0
     local KIND = { ench = "Enchant", kit = "Armor kit", spike = "Shield spike", chain = "Weapon chain", scope = "Scope", stone = "Stone", oil = "Oil" }
     for _, g in ipairs(groups) do
+        local seenKind = {}
         if n < 40 then
             n = n + 1
             local cur = g.current and ("now: " .. Clean(g.current)) or "no enchant"
@@ -261,15 +264,18 @@ local function DrawEnh()
             if n < 40 then
                 n = n + 1
                 local r = it.row
+                local kindLabel = KIND[r[1]] or ""
+                if not seenKind[r[1]] then seenKind[r[1]] = true kindLabel = "Best " .. kindLabel:lower() end
                 local note = it.unscored and "|cffaaaaaaeffect not ranked|r" or ("|cff40ff40+%.0f|r"):format(math.max(1, it.delta))
                 local how
                 if it.known then how = "|cff40ff40you can make this|r"
                 elseif it.skill and it.skill > 0 then how = ("%s %d"):format(it.prof or "", it.skill)
                 else how = it.prof or "" end
                 local effect = it.text:gsub("^Permanently enchant [%a ]- to ", ""):gsub("^Use: ", "")
-                local sub = ("|cffcccccc%s|r\n|cffaaaaaa%s - %s%s%s|r"):format(effect:sub(1, 90), KIND[r[1]] or "", how,
+                local sub = ("|cffcccccc%s|r\n|cffaaaaaa%s - %s%s%s|r"):format(effect:sub(1, 90), kindLabel, how,
                     it.reagents ~= "" and (" - " .. it.reagents) or "", (r[1] == "stone" or r[1] == "oil") and " - temporary" or "")
                 Fill(n, nil, note, sub, "   " .. r[4], r[3] and r[3] > 0 and ns.ItemIcon("item:" .. r[3]) or "Interface\\Icons\\Trade_Engraving")
+                Row(n + base).enh = it
             end
         end
     end
@@ -525,7 +531,7 @@ local function Build()
     menu:SetScript("OnShow", menu.Populate)
     frame.tabs = {}
     local x = 14
-    for _, t in ipairs({ { "up", "Upgrades", 110 }, { "extra", "Extras", 90 }, { "bis", "Best in slot", 110 } }) do
+    for _, t in ipairs({ { "up", "Upgrades", 110 }, { "extra", "Enhancements", 110 }, { "bis", "Best in slot", 110 } }) do
         local b = Button(frame, t[2], t[3], function()
             if t[1] == "bis" then if ns.ToggleBis then ns.ToggleBis() end return end    -- opens its own window
             tab = t[1] ns.RefreshUI()
@@ -534,7 +540,7 @@ local function Build()
         frame.tabs[t[1]] = b
         x = x + t[3] + 2
     end
-    -- Extras shows one list at a time
+    -- Enhancements shows one list at a time
     frame.sub = CreateFrame("Frame", nil, frame)
     frame.sub:SetSize(180, 22)
     frame.sub:SetPoint("TOPRIGHT", -14, -58)

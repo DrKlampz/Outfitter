@@ -1,5 +1,12 @@
 # Gearhawk
 
+## v0.12.16
+
+- Changed: the Extras tab is now called Enhancements.
+- New: hover any enchant, armor kit, shield spike, stone or oil in the Enhancements list to see the game's own tooltip for it, then its reagents (what you have of each, in green or red), what skill it needs and what it is worth for your spec.
+- New: each item now shows its best pick for every kind: the best enchant, the best armor kit and the best shield spike, each scored for your class and spec against what is on the item now.
+- Fixed: armor kits and shield spikes were often left out because their armor and damage text was not read. Both are now scored.
+
 ## v0.12.15
 
 - New: items are now scored for Expertise, Haste, Dodge Rating and Parry Rating (and Hit and Critical Strike given as ratings). Before, those stat lines counted as zero, so a melee upgrade with Expertise could rank too low. Warriors, rogues, paladins, hunters, shamans, druids and tanks get Expertise; every spec gets Haste. The rating-to-percent numbers are level 60 estimates.

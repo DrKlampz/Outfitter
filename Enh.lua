@@ -81,6 +81,15 @@ function E.Parse(text)
                 local n = s:match("[Aa]dds? (%d+) damage") or s:match("[Ii]ncreas%a* the damage .- by (%d+)") or s:match("[Ii]ncreas%a* damage .- by (%d+)")
                     or s:match("[Pp]ermanently adds (%d+) damage")
                 if n then Add(t, "WDMG", tonumber(n)) done = true end
+                if not done then
+                    local lo, hi = s:match("(%d+) to (%d+) damage")
+                    if not lo then lo, hi = s:match("(%d+)%-(%d+) damage") end
+                    if lo then Add(t, "WDMG", (tonumber(lo) + tonumber(hi)) / 2) done = true end
+                end
+                if not done then
+                    local a = s:match("[Aa]dds? (%d+) armor") or s:match("[Ii]ncreas%a* armor by (%d+)") or s:match("%+(%d+) [Aa]rmor")
+                    if a then Add(t, "ARMOR", tonumber(a)) done = true end
+                end
             end
             if not done then
                 local n = s:match("[Rr]estores (%d+) mana per 5")
@@ -137,6 +146,38 @@ local function EffectText(row)
     return t
 end
 E.EffectText = EffectText
+
+-- the tooltip for one suggestion: the game's own tooltip for the item (or the enchant's spell), then what it costs to make
+function E.Tooltip(owner, it)
+    local row = it.row
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    local ok = false
+    if row[3] and row[3] > 0 then ok = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. row[3]) and GameTooltip:NumLines() > 0 end
+    if not ok and row[2] and GameTooltip.SetSpellByID then ok = pcall(GameTooltip.SetSpellByID, GameTooltip, row[2]) and GameTooltip:NumLines() > 0 end
+    if not ok then GameTooltip:ClearLines() GameTooltip:AddLine(row[4], 1, 0.82, 0) if it.text then GameTooltip:AddLine(it.text, 1, 1, 1, true) end end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Reagents", 1, 0.82, 0)
+    local any = false
+    for id, n in tostring(row[7] or ""):gmatch("(%d+):(%d+)") do
+        id, n = tonumber(id), tonumber(n)
+        any = true
+        local have = GetItemCount and GetItemCount(id) or 0
+        local name = (C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(id)) or (GetItemInfo and GetItemInfo(id))
+        if not name then if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end name = "item " .. id end
+        local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id))
+        local line = ("%s%d x %s"):format(icon and ("|T" .. icon .. ":14|t ") or "", n, name)
+        if have >= n then GameTooltip:AddDoubleLine(line, "you have " .. have, 1, 1, 1, 0.25, 1, 0.25)
+        else GameTooltip:AddDoubleLine(line, have > 0 and ("you have " .. have) or "you have none", 1, 1, 1, 1, 0.4, 0.3) end
+    end
+    if not any then GameTooltip:AddLine("None", 0.7, 0.7, 0.7) end
+    local how
+    if it.known then how = "You can make this."
+    elseif it.skill and it.skill > 0 then how = ("Needs %s %d."):format(it.prof or "the profession", it.skill)
+    elseif it.prof then how = "Made by " .. it.prof .. "." end
+    if how then GameTooltip:AddLine(how, 0.8, 0.8, 0.8) end
+    if it.delta and not it.unscored then GameTooltip:AddLine(("Worth about +%.0f for your spec."):format(math.max(1, it.delta)), 0.25, 1, 0.25) end
+    GameTooltip:Show()
+end
 
 -- equipped weapon facts
 local function WeaponFacts(slot)
