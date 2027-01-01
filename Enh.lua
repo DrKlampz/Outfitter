@@ -220,9 +220,11 @@ function E.Tooltip(owner, it)
     local how
     if it.known then how = "You can make this."
     elseif it.skill and it.skill > 0 then how = ("Needs %s %d."):format(it.prof or "the profession", it.skill)
-    elseif it.prof then how = "Made by " .. it.prof .. "." end
+    elseif it.prof and it.prof ~= "" then how = "Made by " .. it.prof .. "." end
+    if it.sourceText and it.sourceText ~= "" then GameTooltip:AddLine(it.sourceText, 0.8, 0.8, 0.8, true) end
     if how then GameTooltip:AddLine(how, 0.8, 0.8, 0.8) end
-    if it.delta and not it.unscored then GameTooltip:AddLine(("Worth about +%.0f for your spec."):format(math.max(1, it.delta)), 0.25, 1, 0.25) end
+    if it.curated then GameTooltip:AddLine(it.pick == 1 and "Best pick from the curated list for your spec." or ("Number %d on the curated list for your spec."):format(it.pick), 0.25, 1, 0.25, true)
+    elseif it.delta and not it.unscored then GameTooltip:AddLine(("Worth about +%.0f for your spec."):format(math.max(1, it.delta)), 0.25, 1, 0.25) end
     GameTooltip:Show()
 end
 
@@ -296,6 +298,59 @@ local function PieceStats(slot)
     return link, e, t
 end
 
+-- The curated best enchant, armor kit, spike or scope per class, spec and slot (EnhPick.lua, ForeverDB.net's best in slot data).
+-- Lists are best first; each entry is s<spell> (an enchant) or i<item> (a kit, spike or scope) and the level it is worth taking at.
+local SPEC_INDEX = {
+    WARRIOR = { Arms = 1, Fury = 2, Protection = 3 }, PALADIN = { Holy = 1, Protection = 2, Retribution = 3 },
+    HUNTER = { ["Beast Mastery"] = 1, Marksmanship = 2, Survival = 3 }, ROGUE = { Assassination = 1, Combat = 2, Subtlety = 3 },
+    PRIEST = { Discipline = 1, Holy = 2, Shadow = 3 }, SHAMAN = { Elemental = 1, Enhancement = 2, Restoration = 3 },
+    MAGE = { Arcane = 1, Fire = 2, Frost = 3 }, WARLOCK = { Affliction = 1, Demonology = 2, Destruction = 3 },
+    DRUID = { Balance = 1, ["Feral (bear)"] = 2, Restoration = 3, ["Feral (cat)"] = 4 },
+}
+local SLOT_KEY = { [1] = "head", [2] = "neck", [3] = "shoulder", [5] = "chest", [7] = "legs", [8] = "feet", [9] = "wrist", [10] = "hands", [15] = "back" }
+local pickCache = {}
+local function PickTable(class)
+    if pickCache[class] then return pickCache[class] end
+    local out = {}
+    local text = ns.EnhPick and ns.EnhPick[class]
+    if text then
+        for line in text:gmatch("[^\n]+") do
+            local kind, sp, prof, body = strsplit("\t", line)
+            if kind == "E" and body then
+                local per = {}
+                for key, list in body:gmatch("([%w]+)=([^;]+)") do
+                    local l = {}
+                    for k, lv in list:gmatch("([%w]+)%.(%w+)") do l[#l + 1] = { k, tonumber(lv, 36) or 1 } end
+                    per[key] = l
+                end
+                out[sp .. ":" .. prof] = per
+            end
+        end
+    end
+    pickCache[class] = out
+    return out
+end
+-- the curated list for a slot, at your level; nil when there is none
+local function CuratedFor(slot, mh, ohShield, ohHeld)
+    local class = ns.Class()
+    local spec = ns.Spec()
+    local idx = class and spec and SPEC_INDEX[class] and SPEC_INDEX[class][spec.name]
+    if not idx then return nil end
+    local key = SLOT_KEY[slot]
+    if slot == 16 then key = (mh and mh.two) and "w2h" or "w1h"
+    elseif slot == 17 then key = ohShield and "shield" or (ohHeld and "held" or "w1h")
+    elseif slot == 18 then key = "rng" end
+    if not key then return nil end
+    local T = PickTable(class)
+    local level = UnitLevel("player") or 1
+    local per = T[idx .. ":" .. (level < 60 and "lvl" or "raid")] or T[idx .. ":raid"]
+    local list = per and per[key]
+    if not list then return nil end
+    local out = {}
+    for _, e in ipairs(list) do if e[2] <= level then out[#out + 1] = e[1] end end
+    return out
+end
+
 local parseCache = {}
 local KIT_SLOTS = { 1, 3, 5, 6, 7, 8, 9, 10, 15 }
 
@@ -323,7 +378,7 @@ function E.Build(showAll)
     local ohIsShield = oh and oh.loc == "INVTYPE_SHIELD"
     local ohIsHeld = oh and oh.loc == "INVTYPE_HOLDABLE"
     local ohWeapon = oh and not ohIsShield and not ohIsHeld
-    local function Consider(row, slot, speed)
+    local function Consider(row, slot, speed, force)
         local g = Group(slot)
         if not g then return end
         local text = EffectText(row)
@@ -346,11 +401,12 @@ function E.Build(showAll)
         local item = { row = row, text = text, stats = stats, score = score, delta = delta, understood = understood,
             reagents = reag, haveAll = have, known = KnowsSpell(row[2]), skill = row[6], prof = row[10], slot = slot }
         item.unscored = next(stats) == nil
-        if not showAll then
+        if not showAll and not force then
             if row[6] > cap or item.unscored then hidden = hidden + 1 return end
             if delta < 1.5 then return end
         end
         g.items[#g.items + 1] = item
+        return item
     end
     for _, row in ipairs(ns.Enh.list) do
         local kind, slotKey = row[1], row[5]
@@ -383,13 +439,63 @@ function E.Build(showAll)
             if mh then Consider(row, 16) end
         end
     end
+    -- the curated list for your spec comes first: its entries are added whatever they score, in its order; anything the
+    -- stat weights found that is not on the list follows
+    local bySpell, byItem = {}, {}
+    for _, row in ipairs(ns.Enh.list) do
+        if row[2] and row[2] > 0 and not bySpell[row[2]] then bySpell[row[2]] = row end
+        if row[3] and row[3] > 0 and not byItem[row[3]] then byItem[row[3]] = row end
+    end
+    local info = ns.EnhPickInfo or {}
+    for _, g in ipairs(groups) do
+        local list = CuratedFor(g.slot, mh, ohIsShield, ohIsHeld)
+        if list and #list > 0 then
+            local have = {}
+            for _, it in ipairs(g.items) do have[it.row] = it end
+            local curatedItems = {}
+            local speed = (g.slot == 16 and mh and mh.speed) or (g.slot == 17 and oh and oh.speed) or (g.slot == 18 and rng and rng.speed) or nil
+            local wornText = g.current and Clean(g.current):lower() or nil
+            for pos, token in ipairs(list) do
+                local k, id = tostring(token):match("^([si])(%d+)$")
+                id = tonumber(id)
+                local row = k and (k == "s" and bySpell[id] or byItem[id])
+                local f = {}
+                for part in tostring(info[token] or ""):gmatch("[^|]+") do f[#f + 1] = part end
+                local isWorn = wornText and f[2] and wornText:find(f[2]:lower(), 1, true)
+                if not isWorn then
+                    local it = row and (have[row] or Consider(row, g.slot, speed, true))
+                    if not it and not row and f[1] then
+                        local fake = { "other", k == "s" and id or 0, k == "i" and id or 0, f[1], "", 0, "", "", 0, "" }
+                        it = { row = fake, text = f[2] or f[1], stats = {}, score = 0, delta = 0, understood = true, reagents = "",
+                            haveAll = false, known = false, skill = 0, prof = "", slot = g.slot, sourceText = f[3] }
+                        g.items[#g.items + 1] = it
+                    end
+                    if it then
+                        it.curated = true it.unscored = false it.pick = pos
+                        it.delta = math.max(it.delta or 0, 1)
+                        curatedItems[#curatedItems + 1] = it
+                    end
+                else
+                    g.wornBest = g.wornBest or pos
+                end
+            end
+            g.hasCurated = true
+        end
+    end
     -- keep the best few per slot and kind
     for _, g in ipairs(groups) do
         table.sort(g.items, function(a, b)
+            if (a.curated or false) ~= (b.curated or false) then return a.curated or false end
+            if a.curated and b.curated and a.pick ~= b.pick then return a.pick < b.pick end
             if (a.unscored or false) ~= (b.unscored or false) then return not a.unscored end
             if a.delta ~= b.delta then return a.delta > b.delta end
             return a.skill < b.skill
         end)
+        if g.wornBest then
+            local keep = {}
+            for _, it in ipairs(g.items) do if it.curated and it.pick < g.wornBest then keep[#keep + 1] = it end end
+            g.items = keep
+        end
         local kept, perKind = {}, {}
         for _, it in ipairs(g.items) do
             local k = it.row[1]

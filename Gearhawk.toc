@@ -28,6 +28,7 @@ BisData.lua
 Bis.lua
 Prof.lua
 EnhData.lua
+EnhPick.lua
 Enh.lua
 UI.lua
 Minimap.lua

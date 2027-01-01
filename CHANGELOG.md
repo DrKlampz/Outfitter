@@ -1,5 +1,11 @@
 # Gearhawk
 
+## v0.12.18
+
+- New: the Enhancements tab now starts from a curated best-in-slot list for your class and spec (a leveling list below level 60, a raid list at 60): the best enchant, armor kit, shield spike or scope for each slot, in order. The first of each kind is "Best for your spec", the others "Next best". If you already wear the top pick, the slot says "already best".
+- Anything the stat scoring finds that is not on the list still follows as "Also good". Picks that need a profession skill you do not have are shown too, with the skill they need, and their tooltip says they come from the curated list.
+- Data: enchant lists from ForeverDB.net (build 71619), bundled as EnhPick.lua.
+
 ## v0.12.17
 
 - Fixed: the Enhancements tab was barely advising anything. Most enchants, armor kits and spikes are described as "Stamina +4 and Armor +24", "Healing Spells +24, Damage Spells +8", "Weapon Damage +3" and the like, and that wording was not read, so they were scored as nothing and hidden. All of those forms are now read and scored for your class and spec.
