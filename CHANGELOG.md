@@ -1,5 +1,10 @@
 # Gearhawk
 
+## v0.12.17
+
+- Fixed: the Enhancements tab was barely advising anything. Most enchants, armor kits and spikes are described as "Stamina +4 and Armor +24", "Healing Spells +24, Damage Spells +8", "Weapon Damage +3" and the like, and that wording was not read, so they were scored as nothing and hidden. All of those forms are now read and scored for your class and spec.
+- New: the top pick of each kind on every item is marked "Best for your spec", the rest "Also good".
+
 ## v0.12.16
 
 - Changed: the Extras tab is now called Enhancements.

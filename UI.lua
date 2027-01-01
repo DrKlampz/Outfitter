@@ -265,7 +265,8 @@ local function DrawEnh()
                 n = n + 1
                 local r = it.row
                 local kindLabel = KIND[r[1]] or ""
-                if not seenKind[r[1]] then seenKind[r[1]] = true kindLabel = "Best " .. kindLabel:lower() end
+                if not seenKind[r[1]] and not it.unscored then seenKind[r[1]] = true kindLabel = "|cff40ff40Best for your spec|r|cffaaaaaa (" .. kindLabel:lower() .. ")"
+                elseif not it.unscored then kindLabel = "Also good (" .. kindLabel:lower() .. ")" end
                 local note = it.unscored and "|cffaaaaaaeffect not ranked|r" or ("|cff40ff40+%.0f|r"):format(math.max(1, it.delta))
                 local how
                 if it.known then how = "|cff40ff40you can make this|r"

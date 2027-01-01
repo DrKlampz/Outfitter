@@ -12,10 +12,57 @@ local STATNAME = { strength = "STR", agility = "AGI", stamina = "STA", intellect
 local function Add(t, k, v) t[k] = (t[k] or 0) + v end
 local function Clean(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("%s+", " "):gsub("(%d),(%d%d%d)", "%1%2")) end
 
+-- The game (and the item database) also write the short form: "Stamina +4 and Armor +24", "Healing Spells +24, Damage Spells +8",
+-- "Weapon Damage +3", "Haste +1%", "Intellect +10/Stamina +10". Read those first; prose goes on to the rules below.
+local SP_NAMES = { ["spell power"] = 1, ["spell damage"] = 1, ["damage spells"] = 1, ["healing and spell damage"] = 1, ["spell damage and healing"] = 1,
+    ["damage and healing"] = 1, ["fire damage"] = 1, ["frost damage"] = 1, ["frost spell damage"] = 1, ["arcane damage"] = 1, ["holy damage"] = 1,
+    ["nature damage"] = 1, ["shadow damage"] = 1 }
+local BOTH_NAMES = { ["spell power"] = 1, ["healing and spell damage"] = 1, ["spell damage and healing"] = 1, ["damage and healing"] = 1 }
+local PCT_KEYS = { ["haste"] = "HASTE", ["attack speed"] = "HASTE", ["hit"] = "HIT", ["spell hit"] = "SPHIT", ["crit"] = "CRIT",
+    ["critical strike"] = "CRIT", ["critical strike chance"] = "CRIT", ["spell critical strike"] = "SPCRIT", ["spell crit"] = "SPCRIT",
+    ["blocking"] = "BLOCK", ["block"] = "BLOCK", ["dodge"] = "DODGE", ["parry"] = "PARRY" }
+local PLAIN = { strength = "STR", agility = "AGI", stamina = "STA", intellect = "INT", spirit = "SPI", armor = "ARMOR", defense = "DEF",
+    ["attack power"] = "AP", ["ranged attack power"] = "RAP" }
+local function ShortForm(text, out)
+    local t = text:gsub("Counterweight ", ""):gsub("Scope %((%+%d+ [%a ]+)%)", "%1"):gsub("[Hh]ealing and [Ss]pell [Dd]amage", "Spell Power")
+        :gsub("[Ss]pell [Dd]amage and [Hh]ealing", "Spell Power"):gsub("[Dd]amage and [Hh]ealing", "Spell Power")
+    local segs = {}
+    for seg in (t:gsub("%.$", "") .. "/"):gmatch("(.-)%s*[/,]%s*") do
+        for part in (seg .. " and "):gmatch("(.-) and ") do if part ~= "" then segs[#segs + 1] = part end end
+    end
+    if #segs == 0 then return nil end
+    local got, rest = {}, {}
+    for _, seg in ipairs(segs) do
+        local nm, n, pct = seg:match("^%s*([%a][%a ]-)%s*%+(%d+%.?%d*)(%%?)%s*$")
+        if not nm then nm, n, pct = seg:match("^%s*%+(%d+%.?%d*)(%%?)%s+([%a][%a ]-)%s*$") if nm then nm, n, pct = pct, nm, n end end
+        local mana = seg:match("^%s*(%d+) mana per 5 sec")
+        if mana then got.MP5 = (got.MP5 or 0) + tonumber(mana)
+        elseif nm then
+            local k, v = nm:lower(), tonumber(n)
+            if pct == "%" and PCT_KEYS[k] then got[PCT_KEYS[k]] = (got[PCT_KEYS[k]] or 0) + v
+            elseif BOTH_NAMES[k] then got.SP = (got.SP or 0) + v got.HEAL = (got.HEAL or 0) + v
+            elseif SP_NAMES[k] then got.SP = (got.SP or 0) + v
+            elseif k == "healing spells" or k == "healing" then got.HEAL = (got.HEAL or 0) + v
+            elseif k == "weapon damage" or k == "damage" then got.WDMG = (got.WDMG or 0) + v
+            elseif k == "hp" or k == "health" then got.STA = (got.STA or 0) + v / 10
+            elseif k == "mana regen" or k == "mana per 5 sec" then got.MP5 = (got.MP5 or 0) + v
+            elseif k == "block value" then got.BLOCKVAL = (got.BLOCKVAL or 0) + v
+            elseif PLAIN[k] then got[PLAIN[k]] = (got[PLAIN[k]] or 0) + v
+            elseif k == "all stats" then for _, s in ipairs({ "STR", "AGI", "STA", "INT", "SPI" }) do got[s] = (got[s] or 0) + v end
+            else rest[#rest + 1] = "+" .. n .. pct .. " " .. nm end
+        else return nil end          -- not the short form: prose, read it the old way
+    end
+    for k, v in pairs(got) do Add(out, k, v) end
+    return table.concat(rest, ". ")
+end
+
 -- Turn the words the game uses into stats. Returns the stats table and whether every sentence was understood.
 function E.Parse(text)
     local out, all = {}, true
     text = Clean(text)
+    local short = ShortForm(text, out)
+    if short then text = short end
+    if short == "" then return out, true end
     text = text:gsub("^Use: ", ""):gsub("(%d)%.(%d)", "%1\1%2")
     for s in (text .. ". "):gmatch("(.-)%.%s") do
         s = s:gsub("\1", ".")
