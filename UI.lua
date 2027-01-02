@@ -398,7 +398,7 @@ local function SecAH()
         local afford = (GetMoney and GetMoney() or 0) >= e.price
         local age = e.time and time and math.max(0, time() - e.time)
         local ageText = age and (age >= 86400 and ("%dd ago"):format(age / 86400) or age >= 3600 and ("%dh ago"):format(age / 3600) or ("%dm ago"):format(age / 60)) or "?"
-        local sub = ("%s%s|r  (%s listed, scanned %s)"):format(afford and "|cffffffff" or "|cffff6060", ns.Money(e.price), tostring(e.n or "?"), ageText)
+        local sub = ("%s%s|r  (last scan: %s listed, %s)"):format(afford and "|cffffffff" or "|cffff6060", ns.Money(e.price), tostring(e.n or "?"), ageText)
         Fill(n, e.link, NoteFor(e), sub) n = n + 1
     end
     return n - 1

@@ -498,6 +498,13 @@ local S = {}
 S.Gearhawk = function()
     T("money formatter works", function() local m = NS.Money and NS.Money(12345) return type(m) == "string" and m ~= "", tostring(m) end)
     T("character key looks right", function() local k = NS.CharKey and NS.CharKey() return type(k) == "string" and k:find("-") ~= nil, tostring(k) end)
+    T("price source answers", function()
+        local api = _G.ProfiteerAPI
+        if type(api) ~= "table" then return "info", "no price scan installed, using its own" end
+        local n, v = 0, nil
+        api.ForEach(function(id, c) n = n + 1 v = v or c end, "last")
+        return "info", n .. " items priced" .. (v and (", e.g. " .. tostring(v)) or "")
+    end)
     T("alert starter exists", function() return type(NS.StartAlerts) == "function" end)
     T("bag arrow switch and spec", function()
         return "info", ("bagArrow=%s, spec chosen=%s, bag arrow hook present=%s"):format(tostring(NS.db and NS.db.bagArrow), tostring(NS.Spec and NS.Spec() ~= nil), tostring(_G.Outfitter_BagArrow ~= nil))

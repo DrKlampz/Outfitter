@@ -1,5 +1,10 @@
 # Gearhawk
 
+## v0.12.20
+
+- Changed: gear you could buy now takes its prices from the shared price scan through its price source, the same numbers every window uses, and shows them as "last scan" with how many were listed and how long ago it was scanned. Without a price scan, Gearhawk works as before.
+- New: a health check, "price source answers".
+
 ## v0.12.19
 
 - Fixed: the minimap button needed two clicks to open the window the first time. The first click built the window and then closed it again; now it opens straight away.

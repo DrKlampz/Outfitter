@@ -2,6 +2,7 @@
 local C = _G.AddonChangelog or {}
 _G.AddonChangelog = C
 C["Gearhawk"] = {
+    { v = "0.12.20", "Changed: gear you could buy now takes its prices from the shared price scan through its price source, the same numbers every window uses, and shows them as \"last scan\" with how many were listed and how long ago it was scanned. Without a price scan, Gearhawk works as before.", "New: a health check, \"price source answers\"." },
     { v = "0.12.19", "Fixed: the minimap button needed two clicks to open the window the first time. The first click built the window and then closed it again; now it opens straight away." },
     { v = "0.12.18", "New: the Enhancements tab now starts from a curated best-in-slot list for your class and spec (a leveling list below level 60, a raid list at 60): the best enchant, armor kit, shield spike or scope for each slot, in order. The first of each kind is \"Best for your spec\", the others \"Next best\". If you already wear the top pick, the slot says \"already best\".", "Anything the stat scoring finds that is not on the list still follows as \"Also good\". Picks that need a profession skill you do not have are shown too, with the skill they need, and their tooltip says they come from the curated list.", "Data: enchant lists from ForeverDB.net (build 71619), bundled as EnhPick.lua." },
     { v = "0.12.17", "Fixed: the Enhancements tab was barely advising anything. Most enchants, armor kits and spikes are described as \"Stamina +4 and Armor +24\", \"Healing Spells +24, Damage Spells +8\", \"Weapon Damage +3\" and the like, and that wording was not read, so they were scored as nothing and hidden. All of those forms are now read and scored for your class and spec.", "New: the top pick of each kind on every item is marked \"Best for your spec\", the rest \"Also good\"." },
@@ -13,5 +14,4 @@ C["Gearhawk"] = {
     { v = "0.12.11", "Updated: the Best in slot item lists and where each item comes from were refreshed from the latest ForeverDB data (December 17)." },
     { v = "0.12.10", "New: Update check: each addon now tells you in chat, once, when a newer version is out. Players running it share their version with guildmates and group members, and anyone with an older copy is told. Nothing is sent to any website." },
     { v = "0.12.9", "Fixed: a long Gearhawk line made the item tooltip very wide. The line now wraps to the width of the rest of the tooltip." },
-    { v = "0.12.8", "Fixed: the tooltip said \"you can't use this\" on a two-hander for a tank spec even though you can wield it. It now says you can wield it but your spec (a one-hander and a shield) would not use it, and to change the spec in Gearhawk to compare. Other \"can't use\" lines now give the reason." },
 }

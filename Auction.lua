@@ -13,9 +13,18 @@ end
 local state = { running = false, ready = false, done = 0, total = 0, list = {}, newest = nil }
 ns.AH = state
 
+-- The shared price scan. Prices are asked for through its public price source, never read from its saved data, so
+-- every window agrees on the same numbers and the same scan time. { [itemID] = { min = last scan price, n = listings, time } }
+local function Source() local a = _G.ProfiteerAPI if type(a) == "table" and a.ForEach and a.Price then return a end end
 local function Prices()
-    local db = Loaded("Profiteer") and _G.ProfiteerDB or nil
-    return db and db.prices
+    local api = Source()
+    if not api then return nil end
+    local out, any = {}, false
+    api.ForEach(function(id, copper, when, listings)
+        out[id] = { min = copper, n = listings, time = when }
+        any = true
+    end, "last")
+    return any and out or nil
 end
 
 -- Gear read straight from the full Auction House scan (every listing with its real item link,
@@ -27,8 +36,8 @@ end
 
 function ns.AuctionAvailable()
     if Saved() then return true end
-    local p = Prices()
-    return p ~= nil and next(p) ~= nil
+    local api = Source()
+    return api ~= nil and api.Any ~= nil and api.Any() or false
 end
 
 local ingest
@@ -80,7 +89,7 @@ ev:SetScript("OnEvent", function()
     local n = C.GetNumReplicateItems() or 0
     if n == 0 then return end
     -- if Profiteer is loaded it reads this same list and saves it; do not read it twice
-    if Loaded("Profiteer") and type(_G.ProfiteerDB) == "table" and type(_G.ProfiteerDB.prices) == "table" then
+    if Source() then
         return
     end
     ingest = { i = 0, n = n, items = {}, seen = {} }
